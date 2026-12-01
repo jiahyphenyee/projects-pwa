@@ -19,6 +19,7 @@ A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth
 | `lib/invoiceNumbers.mjs`, `lib/stageInvoice.mjs` | Invoice numbering (INV-YYMMDD-XX) and the exact stage invoice payload. Pure, tested. |
 | `lib/pin.js` | Server-side PIN check against `PWA_USER_*`, for billing. |
 | `lib/quoteEditor.mjs` | The editor's row operations (insert, move, duplicate, delete, save payload) as pure, tested functions. |
+| `lib/pasteLines.mjs` | Quote lines pasted from Excel: tab-separated text → editor rows through a column map the person confirms (`PasteLines`). Pure, tested. |
 | `lib/google.js` | Service-account auth and a memoised Sheets client. |
 | `lib/sheets.js` | Generic Sheets layer: `getTab`, `readTab`, `appendRow`, `writeAfterLast`, `updateRange`, `findRowById`, `safe`, `nextId`. Not project-aware. |
 | `lib/readCache.mjs` | The short-lived shared read cache behind `sharedReads()`. Pure, tested. |
