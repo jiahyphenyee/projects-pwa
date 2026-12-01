@@ -1,7 +1,7 @@
 // Reads every project. The list is small (tens of rows), so it ships whole and the
 // client searches and pages it locally — no per-keystroke round trips.
 
-import { readTab } from '@/lib/sheets';
+import { readTab, sharedReads } from '@/lib/sheets';
 import { createProject, updateProjectLockCode, projectsTab, PROJECT_COL } from '@/lib/projects';
 
 // Column map and header check both live in lib/projects.js — one definition, so the
@@ -11,7 +11,8 @@ const COL = PROJECT_COL;
 // Matches real project rows only — the tab has an "ℹ" note row at row 2
 const PROJECT_ID = /^(PRJ-|GEN-)/;
 
-export async function GET() {
+// Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
+export const GET = sharedReads(async () => {
   try {
     const tab  = await projectsTab();
     const rows = await readTab(tab, 'A:M', PROJECT_ID);
@@ -37,7 +38,7 @@ export async function GET() {
     console.error('Projects read error:', err.message);
     return Response.json({ error: 'Could not load projects' }, { status: 500 });
   }
-}
+});
 
 export async function POST(req) {
   try {

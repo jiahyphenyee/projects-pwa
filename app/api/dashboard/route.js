@@ -12,7 +12,7 @@
 // and the cached costs, through lib/projectFigures.mjs, so a cached copy still ages
 // correctly offline.
 
-import { getConfig } from '@/lib/sheets';
+import { getConfig, sharedReads } from '@/lib/sheets';
 import { projectQuoteFigures } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { DASHBOARD_SETTINGS, readSettings, invoicesForProject } from '@/lib/projectFigures.mjs';
@@ -36,7 +36,8 @@ const settled = (result, label) => {
   return { error: `Could not load ${label}` };
 };
 
-export async function GET(req) {
+// Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
+export const GET = sharedReads(async (req) => {
   const projectCode = new URL(req.url).searchParams.get('project') || '';
   if (!projectCode) return Response.json({ error: 'project is required' }, { status: 400 });
 
@@ -53,4 +54,4 @@ export async function GET(req) {
     settings: config.status === 'fulfilled' ? config.value : readSettings(),
     fetchedAt: Date.now(),
   });
-}
+});
