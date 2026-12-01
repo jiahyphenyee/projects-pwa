@@ -6,12 +6,13 @@
 // dashboard is laid out differently, not styled differently.
 //
 // A Panel's action only ever leaves the dashboard — to the screen where the change is
-// made. Dashboards never edit in place.
+// made. Dashboards never edit in place. `controls` is the one exception, and changes
+// only what the panel shows (a view switch, a filter): a row of them under the header.
 
 import Link from 'next/link';
 import { card, color, font, radius, space } from '@/lib/theme';
 
-export default function Panel({ title, subtitle, action, children }) {
+export default function Panel({ title, subtitle, action, controls, children }) {
   return (
     <section style={{ ...card, padding: space.lg, minWidth: 0 }}>
       {(title || action) && (
@@ -27,6 +28,9 @@ export default function Panel({ title, subtitle, action, children }) {
           </div>
           {action && <PanelLink {...action} />}
         </header>
+      )}
+      {controls && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md }}>{controls}</div>
       )}
       {children}
     </section>

@@ -7,6 +7,8 @@ import ProjectRow from '@/app/components/ProjectRow';
 import { useProjects } from '@/lib/useProjects';
 import { resolveRecents, RECENTS_CHANGED } from '@/lib/recents';
 import { getUser } from '@/lib/session';
+import { useViewer } from '@/lib/useViewer';
+import { PERMISSIONS } from '@/lib/roles.mjs';
 import { button, card, color, font, input, radius, space } from '@/lib/theme';
 
 export default function HomePage() {
@@ -15,6 +17,7 @@ export default function HomePage() {
   const [userName, setUserName] = useState('');
   const [recentsTick, setRecentsTick] = useState(0);
   const router = useRouter();
+  const { can } = useViewer();
 
   useEffect(() => { setUserName(getUser()?.name || ''); }, []);
 
@@ -108,6 +111,12 @@ export default function HomePage() {
 
       {!searching && (
         <div style={{ display: 'grid', gap: space.md }}>
+          {/* Cross-project screens: admins only, like each project's Summary */}
+          {can(PERMISSIONS.SUMMARY) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: space.md }}>
+              <button onClick={() => router.push('/money')} style={button.secondary}>Money</button>
+            </div>
+          )}
           <button
             onClick={() => router.push('/projects')}
             style={button.secondary}
