@@ -15,6 +15,7 @@
 //
 // Only the `Xero links` tab is written. Nothing is written to Xero.
 
+import { sharedReads } from '@/lib/sheets';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { setXeroLink } from '@/lib/xeroLinks';
 import { invoicesForProject, assignDocuments, isDraft } from '@/lib/projectFigures.mjs';
@@ -27,7 +28,8 @@ const brief = d => ({
   ...(d.matchedBy ? { matchedBy: d.matchedBy, stage: d.stage, stageAuto: d.stageAuto } : {}),
 });
 
-export async function GET(req) {
+// Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
+export const GET = sharedReads(async (req) => {
   const projectCode = new URL(req.url).searchParams.get('project') || '';
   if (!projectCode) return Response.json({ error: 'project is required' }, { status: 400 });
   try {
@@ -53,7 +55,7 @@ export async function GET(req) {
     console.error('Invoices read error:', err.message);
     return Response.json({ error: 'Could not load Xero invoices' }, { status: 502 });
   }
-}
+});
 
 export async function POST(req) {
   try {

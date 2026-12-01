@@ -21,6 +21,7 @@ A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth
 | `lib/quoteEditor.mjs` | The editor's row operations (insert, move, duplicate, delete, save payload) as pure, tested functions. |
 | `lib/google.js` | Service-account auth and a memoised Sheets client. |
 | `lib/sheets.js` | Generic Sheets layer: `getTab`, `readTab`, `appendRow`, `writeAfterLast`, `updateRange`, `findRowById`, `safe`, `nextId`. Not project-aware. |
+| `lib/readCache.mjs` | The short-lived shared read cache behind `sharedReads()`. Pure, tested. |
 | `lib/constants.js` | Shared constants. Never tab names — those come from `getTab()`. |
 | `lib/useProjects.js` | Stale-while-revalidate project cache + prebuilt search index. The single source of project data on the client. |
 | `lib/projects.js` | Server-side project creation and lock-code edits (works around the protected column C). |
@@ -76,6 +77,7 @@ A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth
 - **Every string written to Sheets goes through `safe()`.** A leading `= + - @ |` is otherwise parsed as a formula.
 - **`Projects` column C (`client_id`) is a protected, self-populating column.** It auto-fills `=IFERROR(INDEX(Contacts!A:A, MATCH(D<row>, Contacts!B:B, 0)), "")`, deriving the ID *from* `client_name` in column D — the reverse of what `SYSTEM_REFERENCE.md` claims. Never write to it: it is both unnecessary and blocked by a protected range named "autofilled". Write `A:B` and `D:L` around it.
 - **Never `appendRow()` into a tab with a checkbox column.** A checkbox reports `FALSE` in every formatted row even when empty, so the API's table detection thinks the table is 1000 rows long and writes below it — outside the date/currency formatting, where dates land as text. Narrowing the search range does not help; detection looks at whole rows. Use `writeAfterLast()` on `Project costs`, and verify the readback since its row choice is not atomic.
+- **Page-load GET routes are wrapped in `sharedReads()`** (`lib/readCache.mjs`): identical `readTab()` reads are shared for 15 s, because Google caps the service account at 60 reads a minute and that cannot be raised. Any write through `lib/sheets.js` clears the cache. Never wrap a route that writes and then checks what it wrote (billing, saves, claims) — those must read the sheet itself. Reads that bypass `readTab()` (System config, `findRowById`, header checks) are not shared.
 - **Read numerically whenever values are sorted or summed** — `readTab(..., { raw: true })`. Formatted reads give display strings, and `"10 Aug 2026"` sorts before `"9 Aug 2026"`. Cost dates are normalised to ISO via `sheetDateToIso()` and formatted for display with `formatIsoDate()`.
 - **Never use `insertDataOption: 'INSERT_ROWS'` on `Projects`.** Inserting a row is a structural change affecting every column, so it fails against the protected column C even when writing only A:B. `appendRow()` uses the default OVERWRITE, which writes into existing blank rows.
 - **Rows in `Projects` cannot be deleted via the API** for the same reason. Clear `A:B` and `D:L` instead, leaving C's formula.

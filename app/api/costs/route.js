@@ -7,6 +7,7 @@
 // from the `Receipted expense invoicing` tab, because `Receipted expenses` itself is
 // read-only to this app. Normalised here so the client never has to know the difference.
 
+import { sharedReads } from '@/lib/sheets';
 import { listCosts, createCost, updateCost, deleteCost, setInvoiced, setInvoicedForProject } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
 import { readInvoicingMap, setExpenseInvoiced, setExpenseInvoicedForProject } from '@/lib/receiptedInvoicing';
@@ -14,7 +15,8 @@ import { summariseProject } from '@/lib/rollups';
 
 const EXPENSE_ID = /^EXP-/;
 
-export async function GET(req) {
+// Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
+export const GET = sharedReads(async (req) => {
   try {
     const { searchParams } = new URL(req.url);
     const projectCode = searchParams.get('project') || '';
@@ -44,7 +46,7 @@ export async function GET(req) {
     console.error('Costs read error:', err.message);
     return Response.json({ error: 'Could not load costs' }, { status: 500 });
   }
-}
+});
 
 export async function POST(req) {
   try {
