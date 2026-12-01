@@ -11,6 +11,7 @@ import {
 import { lineAmount, sectionSubtotals } from '@/lib/quoteMaths.mjs';
 import { suggest, lastFor, applyPick, priceCheck, monthLabel, IMPORTED_LABEL } from '@/lib/priceMemory.mjs';
 import { formatAmount } from '@/app/components/TotalsCard';
+import PasteLines from '@/app/components/quote/PasteLines';
 import { color, font, radius, space } from '@/lib/theme';
 
 const CHEVRON = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%236B7280' stroke-width='1.75' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`;
@@ -258,6 +259,8 @@ export default function LineEditor({
           <button type="button" className="qe-btn" disabled={disabled}
             style={{ ...textButton, height: 40, padding: '0 14px', borderStyle: 'dashed', borderColor: color.subtle, background: '#F3F5F6' }}
             onClick={() => apply(insertTitle(rows, rows.length))}>+ Add title at the end</button>
+          <PasteLines rows={rows} onAdd={onChange} onShowUnit={onShowUnit} service={defaultService}
+            allowNegative={allowNegative} disabled={disabled} />
           <span style={{ fontSize: font.size.xs, color: color.muted }}>
             Enter adds a line directly below. Shift + Enter starts a new line inside a description.
           </span>
