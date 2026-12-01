@@ -137,3 +137,13 @@ test('with fewer than three number columns and no headings, qty and price are le
     assert.match(mappingProblem(columns), /Unit price or Amount/);
   }
 });
+
+test('headings as written in real sheets; internal price columns are skipped', () => {
+  const g = guessColumns(splitCells('S/N\tItem Description\tQty\tUnit\tYeasin Price\tYeasin Total\tFinal Price\tFinal Amount\nA1\tPower point\t3\tnos\t60\t180\t85\t255'));
+  assert.equal(g.hasHeader, true);
+  assert.deepEqual(g.columns, ['ignore', 'description', 'qty', 'unit', 'ignore', 'ignore', 'unitPrice', 'amount']);
+  const [row] = toRows(splitCells('S/N\tItem Description\tQty\tUnit\tYeasin Price\tYeasin Total\tFinal Price\tFinal Amount\nA1\tPower point\t3\tnos\t60\t180\t85\t255'), g.columns, { hasHeader: true });
+  assert.equal(row.unitPrice, '85.00');
+  assert.equal(row.include, true);
+  assert.deepEqual(guessColumns(splitCells('Description\tQty\tCost\tPrice\nX\t1\t5\t9')).columns, ['description', 'qty', 'ignore', 'unitPrice']);
+});
