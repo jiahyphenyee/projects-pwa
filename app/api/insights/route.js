@@ -1,7 +1,7 @@
 // The Insights screen's figures, in one round trip.
 //
 //   GET /api/insights
-//     → { services, propertyTypes, settings, xero: { error? | fetchedAt }, fetchedAt }
+//     → { services, propertyTypes, owed, winRate, settings, xero: { error? | fetchedAt }, fetchedAt }
 //
 // Read-only. The same reads as /api/overview — each tab once (Projects, Project costs,
 // Receipted expenses, Quotes, Quote lines, plus the matching inputs) and Xero once — never
@@ -16,12 +16,12 @@ import { readTab, getConfig, sharedReads } from '@/lib/sheets';
 import { projectsTab, PROJECT_COL } from '@/lib/projects';
 import { listCosts } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
-import { allProjectQuoteFigures } from '@/lib/quotes';
+import { allProjectQuoteFigures, listAllQuotes } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { todaySingapore } from '@/lib/dates';
 import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
-import { marginByService, marginByPropertyType } from '@/lib/insights.mjs';
+import { marginByService, marginByPropertyType, moneyOwedByAge, quoteWinRate } from '@/lib/insights.mjs';
 
 const PROJECT_ID = /^(PRJ-|GEN-)/;
 const COL = PROJECT_COL;
@@ -63,13 +63,18 @@ function docsByProject({ docs, projects, links, billed }) {
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
 export const GET = sharedReads(async () => {
   try {
-    const [projects, costs, receipted, quotes, config, matching] = await Promise.all([
+    // listAllQuotes() is the same Quotes read as allProjectQuoteFigures(), shared by sharedReads()
+    const [projects, costs, receipted, quotes, allQuotes, config, matching] = await Promise.all([
       readProjects(),
       listCosts(),
       listReceiptedExpenses(),
       allProjectQuoteFigures().catch(err => {
         console.error('Insights quotes error:', err.message);
         return new Map();
+      }),
+      listAllQuotes().catch(err => {
+        console.error('Insights quote list error:', err.message);
+        return null;
       }),
       settings().catch(() => readSettings()),
       loadMatching().then(m => ({ ok: true, ...m })).catch(err => {
@@ -85,6 +90,8 @@ export const GET = sharedReads(async () => {
     return Response.json({
       services:      marginByService({ projects, costs, receipted, quotes, settings: config }),
       propertyTypes: marginByPropertyType(rows, config),
+      owed:          moneyOwedByAge(matching.ok ? matching.docs : null, today, config),
+      winRate:       allQuotes ? quoteWinRate(allQuotes, today) : null,
       settings: config,
       xero: matching.ok ? { fetchedAt: matching.xeroFetchedAt } : { error: matching.error },
       fetchedAt: Date.now(),

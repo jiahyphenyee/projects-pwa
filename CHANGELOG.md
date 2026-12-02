@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- Insights screen: money owed by age (0–30, 31–60, over 60 days) and the quote win rate over the last 90 days, by count and by value, with open quotes counted apart.
 - Insights screen (admins, from Home): margin by service and by property type across completed jobs, with below-target services marked; read-only.
 - Money screen: tap a receipted expense to see its receipt (read-only, from its Xero bill), or a project cost to open its project's Costs screen.
 - Money screen: an Invoices tab with every Xero sales invoice and credit note across projects (search by invoice number too, paid / unpaid filter, PDF download), plus Unpaid and To chase tiles; drafts are listed, never counted.

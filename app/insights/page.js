@@ -1,7 +1,8 @@
 'use client';
 
 // Insights: where the margin is, across completed jobs — by service (quoted against cost)
-// and by property type (invoiced against cost). Admins only, like the Overview; everyone
+// and by property type (invoiced against cost) — then money owed by age and the quote
+// win rate. Admins only, like the Overview; everyone
 // else is sent home. Read-only: a dashboard, with no action on it.
 //
 // Figures come from /api/insights in one round trip, on the same per-project arithmetic as
@@ -13,7 +14,8 @@ import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/AppShell';
 import Tag from '@/app/components/Tag';
 import Panel from '@/app/components/dashboard/Panel';
-import { DashboardStack } from '@/app/components/dashboard/Grid';
+import StatTile from '@/app/components/dashboard/StatTile';
+import { TileGrid, DashboardStack } from '@/app/components/dashboard/Grid';
 import { scrollBox, table, th, td, firstCol, lastCol, rowRule } from '@/app/components/dashboard/table';
 import { money, percent } from '@/app/components/project/format';
 import { useViewer } from '@/lib/useViewer';
@@ -21,7 +23,7 @@ import { PERMISSIONS } from '@/lib/roles.mjs';
 import { readCache, writeCache, describeAge } from '@/lib/localCache';
 import { color, font, radius, space } from '@/lib/theme';
 
-const CACHE_KEY = 'insights:v1';
+const CACHE_KEY = 'insights:v2';
 
 const banner = tone => ({
   margin: 0, padding: `${space.sm}px ${space.md}px`, borderRadius: radius.md, fontSize: font.size.xs,
@@ -86,6 +88,18 @@ export default function InsightsPage() {
             <Panel title="Margin by property type"
               subtitle={`Completed jobs · profit over what was invoiced · target ${target}%`}>
               <PropertyTypeTable rows={data.propertyTypes} />
+            </Panel>
+          )}
+
+          {data && (
+            <Panel title="Money owed by age" subtitle="Approved Xero invoices with money due, by days since the invoice date">
+              <OwedTiles owed={data.owed} settings={data.settings} />
+            </Panel>
+          )}
+
+          {data && (
+            <Panel title="Quote win rate" subtitle={`Quotes the client answered in the last ${data.winRate?.days ?? 90} days · VOs not counted`}>
+              <WinRateTiles rate={data.winRate} />
             </Panel>
           )}
         </DashboardStack>
@@ -167,5 +181,44 @@ function PropertyTypeTable({ rows }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function OwedTiles({ owed, settings }) {
+  // Xero unreadable: the amounts are unknown, so the tiles say "—", never $0
+  const chase = settings?.chaseAfterDays ?? 30;
+  const overdue = settings?.overdueAfterDays ?? 60;
+  const bands = owed?.bands || [`0–${chase} days`, `${chase + 1}–${overdue} days`, `Over ${overdue} days`].map(label => ({ label }));
+  return (
+    <div style={{ display: 'grid', gap: space.sm }}>
+      <TileGrid>
+        {bands.map(b => (
+          <StatTile key={b.label} label={b.label} value={owed ? money(b.amount) : '—'} muted={!owed}
+            note={owed ? plural(b.count, 'invoice') : null} />
+        ))}
+        <StatTile label="Total owed" value={owed ? money(owed.total.amount) : '—'} muted={!owed}
+          note={owed ? plural(owed.total.count, 'invoice') : null} />
+      </TileGrid>
+      <p style={{ ...quiet, fontSize: font.size.xs }}>
+        Average days to get paid is not shown: the invoice details this app reads from Xero do not include the date an invoice was paid.
+      </p>
+    </div>
+  );
+}
+
+function WinRateTiles({ rate }) {
+  if (!rate) return <p style={quiet}>Could not read the quotes.</p>;
+  const answered = rate.accepted.count + rate.declined.count;
+  return (
+    <TileGrid>
+      <StatTile label="Won, by count" value={percent(rate.byCount)} muted={rate.byCount === null}
+        note={answered ? `${rate.accepted.count} of ${answered} answered` : 'No answers yet'} />
+      <StatTile label="Won, by value" value={percent(rate.byValue)} muted={rate.byValue === null}
+        note={answered ? `${money(rate.accepted.value)} of ${money(rate.accepted.value + rate.declined.value)}` : 'No answers yet'} />
+      <StatTile label="Open" value={String(rate.open.count)}
+        note={`Sent, no answer yet · ${money(rate.open.value)}`} />
+    </TileGrid>
   );
 }
