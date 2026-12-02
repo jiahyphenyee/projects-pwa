@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewRows, overviewTotals } from '../lib/overview.mjs';
+import { overviewRows, overviewTotals, dateKey } from '../lib/overview.mjs';
 import { quotedValue, readSettings } from '../lib/projectFigures.mjs';
 
 const settings = readSettings();
@@ -85,4 +85,19 @@ test('average margin weights completed jobs by what they invoiced', () => {
   assert.equal(t.averageMargin, 1400 / 10000);
   assert.equal(t.needsAttention, 1);
   assert.equal(t.overBudget, 1);
+});
+
+test('not yet invoiced never goes negative when a job is billed beyond its quote', () => {
+  const t = overviewTotals([
+    { completed: false, quoted: 1000, notYetInvoiced: 400, flag: 'onTrack' },
+    { completed: false, quoted: 200, notYetInvoiced: -3690, flag: 'overBudget' },
+    { completed: false, quoted: null, notYetInvoiced: null, flag: null },
+  ]);
+  assert.equal(t.notYetInvoiced, 400);
+});
+
+test('dateKey sorts Projects-tab dates by date, not by text', () => {
+  const dates = ['12 Dec 2025', '9 Jan 2026', '', '2026-03-01'];
+  const sorted = [...dates].sort((a, b) => dateKey(b) - dateKey(a));
+  assert.deepEqual(sorted, ['2026-03-01', '9 Jan 2026', '12 Dec 2025', '']);
 });
