@@ -90,6 +90,7 @@ version and date and open a fresh one above.
 - Only `admin`, `boss_man` and `office` PINs can sign in; any other role is refused at login, and billing re-checks the PIN's role on the server.
 
 [Fixed]
+- Overview: "Not yet invoiced" no longer goes negative when a job was invoiced beyond its quote, and the Completed table sorts by real close date, not the date text.
 - "Could not load costs" (Google's 60-reads-a-minute limit): page loads now share identical Sheets reads for 15 seconds instead of each re-reading the same tabs.
 - Billed amounts come from Xero as the invoice stands now, not from the figure stored at billing: an unpaid invoice edited in Xero changes the final balance and the Summary accordingly; a stage whose invoice was voided or deleted in Xero counts as not billed and can be billed again; an invoice shared by several stages whose total changed is flagged rather than guessed. The Summary's billing panel also says what was invoiced in Xero outside the quote.
 - The project dashboard no longer runs into the Google Sheets read quota: the Xero client keeps its access token in memory instead of re-reading System config on every Xero call.
