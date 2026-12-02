@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marginByService, marginByPropertyType, propertyTypeLabel, NOT_SET } from '../lib/insights.mjs';
+import { readFileSync } from 'node:fs';
+import {
+  marginByService, marginByPropertyType, propertyTypeLabel, NOT_SET,
+  moneyOwedByAge, quoteWinRate, daysBefore,
+} from '../lib/insights.mjs';
 import { overviewRows } from '../lib/overview.mjs';
 import { quotedValue, readSettings, serviceBreakdown } from '../lib/projectFigures.mjs';
 
@@ -143,4 +147,92 @@ test('margin by property type: Xero down leaves invoiced, profit and margin blan
 test('margin by property type: no completed jobs gives no rows', () => {
   assert.deepEqual(marginByPropertyType([{ completed: false, propertyType: 'HDB', invoiced: 1 }]), []);
   assert.deepEqual(marginByPropertyType(), []);
+});
+
+// ── Money owed by age ────────────────────────────────────────────────────────────────
+
+test('days before: calendar days, across a month end', () => {
+  assert.equal(daysBefore('2026-12-02', 90), '2026-09-03');
+  assert.equal(daysBefore('2026-03-01', 1), '2026-02-28');
+});
+
+test('money owed by age: 0–30, 31–60, over 60, from the invoice date', () => {
+  const docs = [
+    { kind: 'invoice', total: 100, due: 100, date: '2026-12-01' },          // 1 day
+    { kind: 'invoice', total: 200, due: 50.5, date: '2026-11-02' },         // 30 days: still 0–30
+    { kind: 'invoice', total: 300, due: 300, date: '2026-11-01' },          // 31 days
+    { kind: 'invoice', total: 400, due: 400, date: '2026-10-03' },          // 60 days
+    { kind: 'invoice', total: 500, due: 500, date: '2026-10-02' },          // 61 days
+    { kind: 'invoice', total: 600, due: 0, date: '2026-01-01' },            // paid: not owed
+    { kind: 'invoice', total: 700, due: 700, date: '2026-01-01', status: 'DRAFT' },   // draft: never counted
+    { kind: 'credit', total: 80, due: 80, date: '2026-01-01' },             // credit note: not owed
+  ];
+  const out = moneyOwedByAge(docs, today, settings);
+  assert.deepEqual(out.bands, [
+    { key: 'unpaid',  label: '0–30 days',    count: 2, amount: 150.5 },
+    { key: 'chase',   label: '31–60 days',   count: 2, amount: 700 },
+    { key: 'overdue', label: 'Over 60 days', count: 1, amount: 500 },
+  ]);
+  assert.deepEqual(out.total, { count: 5, amount: 1350.5 });
+});
+
+test('money owed by age: bands follow CHASE_AFTER_DAYS and OVERDUE_AFTER_DAYS', () => {
+  const out = moneyOwedByAge([{ kind: 'invoice', total: 1, due: 1, date: '2026-11-17' }], today,
+    readSettings({ CHASE_AFTER_DAYS: '14', OVERDUE_AFTER_DAYS: '45' }));
+  assert.deepEqual(out.bands.map(b => b.label), ['0–14 days', '15–45 days', 'Over 45 days']);
+  assert.equal(out.bands[1].count, 1);   // 15 days old
+});
+
+test('money owed by age: Xero down is null, nothing owed is zeros', () => {
+  assert.equal(moneyOwedByAge(null, today, settings), null);
+  const none = moneyOwedByAge([], today, settings);
+  assert.deepEqual(none.total, { count: 0, amount: 0 });
+  assert.ok(none.bands.every(b => b.count === 0 && b.amount === 0));
+});
+
+// ── Quote win rate ───────────────────────────────────────────────────────────────────
+
+const q = (id, fields) => ({ id, kind: 'quote', projectCode: 'PRJ-001', contractSum: 0, clientStatus: '', clientAcceptedAt: '', ...fields });
+
+test('quote win rate: last 90 days by count and by value, open counted apart', () => {
+  const quotes = [
+    q('Q-1', { clientStatus: 'accepted', clientAcceptedAt: '2026-11-20', contractSum: 30000 }),
+    q('Q-2', { clientStatus: 'accepted', clientAcceptedAt: '2026-09-04', contractSum: 10000 }),   // 89 days: in
+    q('Q-3', { clientStatus: 'declined', clientAcceptedAt: '2026-10-01', contractSum: 60000 }),
+    q('Q-4', { clientStatus: 'accepted', clientAcceptedAt: '2026-09-03', contractSum: 99999 }),   // 90 days: out
+    q('Q-5', { clientStatus: 'sent', contractSum: 12000 }),
+    q('Q-6', { clientStatus: 'sent', contractSum: 8000.5 }),
+    q('Q-7', { clientStatus: '' , contractSum: 5000 }),                                           // not sent: nowhere
+    q('Q-8', { kind: 'vo', clientStatus: 'declined', clientAcceptedAt: '2026-11-01', contractSum: 500 }),   // a VO: not a quote
+    q('Q-9', { projectCode: 'GEN-000', clientStatus: 'declined', clientAcceptedAt: '2026-11-01', contractSum: 1 }),
+  ];
+  const out = quoteWinRate(quotes, today);
+  assert.equal(out.days, 90);
+  assert.deepEqual(out.accepted, { count: 2, value: 40000 });
+  assert.deepEqual(out.declined, { count: 1, value: 60000 });
+  assert.equal(out.byCount, 2 / 3);
+  assert.equal(out.byValue, 0.4);
+  assert.deepEqual(out.open, { count: 2, value: 20000.5 });
+});
+
+test('quote win rate: no answers gives no rate (null), not 0%', () => {
+  const out = quoteWinRate([q('Q-1', { clientStatus: 'sent', contractSum: 100 })], today);
+  assert.equal(out.byCount, null);
+  assert.equal(out.byValue, null);
+  assert.deepEqual(out.open, { count: 1, value: 100 });
+  assert.equal(quoteWinRate([], today).byCount, null);
+});
+
+test('quote win rate: answers worth $0 give a count rate but no value rate', () => {
+  const out = quoteWinRate([q('Q-1', { clientStatus: 'declined', clientAcceptedAt: '2026-12-01' })], today);
+  assert.equal(out.byCount, 0);
+  assert.equal(out.byValue, null);
+});
+
+test('lib/quotes.js: listAllQuotes is only a new name for the existing quotes read', () => {
+  // lib/quotes.js imports through `@/`, which node --test cannot load, so check the source:
+  // the new export is an alias, and readQuotes itself is the function every caller already uses.
+  const src = readFileSync(new URL('../lib/quotes.js', import.meta.url), 'utf8');
+  assert.match(src, /^export \{ readQuotes as listAllQuotes \};$/m);
+  assert.match(src, /^async function readQuotes\(\) \{\n  const tab = await quotesTab\(\);\n  return \(await readTab\(tab, `A:\$\{QLAST\}`, QUOTE_ID, \{ raw: true \}\)\)\.map\(toQuote\);\n\}$/m);
 });
