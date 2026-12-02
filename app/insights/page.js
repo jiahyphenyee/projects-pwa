@@ -1,8 +1,8 @@
 'use client';
 
 // Insights: where the margin is, across completed jobs — by service (quoted against cost)
-// and by property type (invoiced against cost) — then money owed by age and the quote
-// win rate. Admins only, like the Overview; everyone
+// and by property type (invoiced against cost) — then money owed by age, the quote win
+// rate, confirmed work ahead and variation orders not yet billed. Admins only, like the Overview; everyone
 // else is sent home. Read-only: a dashboard, with no action on it.
 //
 // Figures come from /api/insights in one round trip, on the same per-project arithmetic as
@@ -23,7 +23,7 @@ import { PERMISSIONS } from '@/lib/roles.mjs';
 import { readCache, writeCache, describeAge } from '@/lib/localCache';
 import { color, font, radius, space } from '@/lib/theme';
 
-const CACHE_KEY = 'insights:v2';
+const CACHE_KEY = 'insights:v3';
 
 const banner = tone => ({
   margin: 0, padding: `${space.sm}px ${space.md}px`, borderRadius: radius.md, fontSize: font.size.xs,
@@ -100,6 +100,18 @@ export default function InsightsPage() {
           {data && (
             <Panel title="Quote win rate" subtitle={`Quotes the client answered in the last ${data.winRate?.days ?? 90} days · VOs not counted`}>
               <WinRateTiles rate={data.winRate} />
+            </Panel>
+          )}
+
+          {data && (
+            <Panel title="Confirmed work ahead" subtitle="Ongoing jobs with an accepted quote: accepted quotes and VOs, less what is invoiced">
+              <AheadTiles ahead={data.ahead} />
+            </Panel>
+          )}
+
+          {data && (
+            <Panel title="Variation orders" subtitle="VOs the client agreed: billed, and not yet billed">
+              <VoSummary vos={data.vos} onOpen={code => router.push(`/projects/${encodeURIComponent(code)}`)} />
             </Panel>
           )}
         </DashboardStack>
@@ -220,5 +232,61 @@ function WinRateTiles({ rate }) {
       <StatTile label="Open" value={String(rate.open.count)}
         note={`Sent, no answer yet · ${money(rate.open.value)}`} />
     </TileGrid>
+  );
+}
+
+function AheadTiles({ ahead }) {
+  if (!ahead) return <p style={quiet}>Could not read the quotes.</p>;
+  const weeks = ahead.weeks === null ? '—' : `${ahead.weeks.toFixed(1)} weeks`;
+  return (
+    <TileGrid>
+      <StatTile label="Agreed, not yet invoiced" value={money(ahead.remaining)} muted={ahead.remaining === null}
+        note={`${plural(ahead.jobs, 'job')} · ${money(ahead.agreed)} agreed`} />
+      <StatTile label="Weeks of invoicing" value={weeks} muted={ahead.weeks === null}
+        note={ahead.weeklyInvoicing === null ? null
+          : `At ${money(ahead.weeklyInvoicing)} a week, the last ${ahead.weeksOfInvoicing} weeks' average`} />
+    </TileGrid>
+  );
+}
+
+function VoSummary({ vos, onOpen }) {
+  if (!vos) return <p style={quiet}>Could not read the quotes.</p>;
+  return (
+    <div style={{ display: 'grid', gap: space.md }}>
+      <TileGrid>
+        <StatTile label="Agreed" value={money(vos.agreed.amount)} note={plural(vos.agreed.count, 'VO')} />
+        <StatTile label="Billed" value={money(vos.billed.amount)} note={plural(vos.billed.count, 'VO')} />
+        <StatTile label="Not yet billed" value={money(vos.unbilled.amount)} note={plural(vos.unbilled.count, 'VO')} />
+      </TileGrid>
+      {!vos.live && <p style={{ ...quiet, fontSize: font.size.xs }}>Billed as the Sheet records it: Xero could not be read to check for voided invoices.</p>}
+      {vos.jobs.length === 0 ? <p style={quiet}>No agreed VO is waiting to be billed.</p> : (
+        <div style={scrollBox}>
+          <table style={table}>
+            <thead>
+              <tr>
+                <th style={{ ...th, ...firstCol }}>Job with unbilled VOs</th>
+                <th style={{ ...th, textAlign: 'left' }}>VOs</th>
+                <th style={{ ...th, ...lastCol }}>Not yet billed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vos.jobs.map(j => (
+                <tr key={j.code} style={rowRule}>
+                  <td style={{ ...td, ...firstCol, whiteSpace: 'normal', minWidth: 180 }}>
+                    <button type="button" onClick={() => onOpen(j.code)} style={{
+                      background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left',
+                      fontFamily: font.stack, fontSize: font.size.sm, fontWeight: 600, color: color.primary,
+                    }}>{j.address || j.code}</button>
+                    {j.completed && <div style={{ fontSize: font.size.xs, color: color.subtle }}>Completed</div>}
+                  </td>
+                  <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal' }}>{j.vos.join(', ')}</td>
+                  <td style={{ ...td, ...lastCol, fontWeight: 600 }}>{money(j.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

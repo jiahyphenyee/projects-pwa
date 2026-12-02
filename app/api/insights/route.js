@@ -1,7 +1,7 @@
 // The Insights screen's figures, in one round trip.
 //
 //   GET /api/insights
-//     → { services, propertyTypes, owed, winRate, settings, xero: { error? | fetchedAt }, fetchedAt }
+//     → { services, propertyTypes, owed, winRate, ahead, vos, settings, xero: { error? | fetchedAt }, fetchedAt }
 //
 // Read-only. The same reads as /api/overview — each tab once (Projects, Project costs,
 // Receipted expenses, Quotes, Quote lines, plus the matching inputs) and Xero once — never
@@ -16,12 +16,14 @@ import { readTab, getConfig, sharedReads } from '@/lib/sheets';
 import { projectsTab, PROJECT_COL } from '@/lib/projects';
 import { listCosts } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
-import { allProjectQuoteFigures, listAllQuotes } from '@/lib/quotes';
+import { allProjectQuoteFigures, listAllQuotes, billedInvoiceIndex } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { todaySingapore } from '@/lib/dates';
 import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
-import { marginByService, marginByPropertyType, moneyOwedByAge, quoteWinRate } from '@/lib/insights.mjs';
+import {
+  marginByService, marginByPropertyType, moneyOwedByAge, quoteWinRate, workAhead, variationOrders,
+} from '@/lib/insights.mjs';
 
 const PROJECT_ID = /^(PRJ-|GEN-)/;
 const COL = PROJECT_COL;
@@ -64,7 +66,9 @@ function docsByProject({ docs, projects, links, billed }) {
 export const GET = sharedReads(async () => {
   try {
     // listAllQuotes() is the same Quotes read as allProjectQuoteFigures(), shared by sharedReads()
-    const [projects, costs, receipted, quotes, allQuotes, config, matching] = await Promise.all([
+    // billedInvoiceIndex() is a Sheets record (the same reads loadMatching() makes, shared), read
+    // on its own so "billed before the acceptance rule" does not depend on Xero being up
+    const [projects, costs, receipted, quotes, allQuotes, billed, config, matching] = await Promise.all([
       readProjects(),
       listCosts(),
       listReceiptedExpenses(),
@@ -76,6 +80,10 @@ export const GET = sharedReads(async () => {
         console.error('Insights quote list error:', err.message);
         return null;
       }),
+      billedInvoiceIndex().catch(err => {
+        console.error('Insights billed index error:', err.message);
+        return [];
+      }),
       settings().catch(() => readSettings()),
       loadMatching().then(m => ({ ok: true, ...m })).catch(err => {
         console.error('Insights Xero error:', err.message);
@@ -84,14 +92,17 @@ export const GET = sharedReads(async () => {
     ]);
 
     const today = todaySingapore();
+    const docs = matching.ok ? matching.docs : null;
     const invoiceDocs = matching.ok ? docsByProject(matching) : null;
     const { rows } = overviewRows({ projects, costs, receipted, quotes, invoiceDocs, today, settings: config });
 
     return Response.json({
       services:      marginByService({ projects, costs, receipted, quotes, settings: config }),
       propertyTypes: marginByPropertyType(rows, config),
-      owed:          moneyOwedByAge(matching.ok ? matching.docs : null, today, config),
+      owed:          moneyOwedByAge(docs, today, config),
       winRate:       allQuotes ? quoteWinRate(allQuotes, today) : null,
+      ahead:         allQuotes ? workAhead({ quotes: allQuotes, rows, billed, docs, today }) : null,
+      vos:           allQuotes ? variationOrders({ quotes: allQuotes, projects, docs }) : null,
       settings: config,
       xero: matching.ok ? { fetchedAt: matching.xeroFetchedAt } : { error: matching.error },
       fetchedAt: Date.now(),

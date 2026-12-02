@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   marginByService, marginByPropertyType, propertyTypeLabel, NOT_SET,
-  moneyOwedByAge, quoteWinRate, daysBefore,
+  moneyOwedByAge, quoteWinRate, daysBefore, weeklyInvoicing, workAhead, variationOrders,
 } from '../lib/insights.mjs';
 import { overviewRows } from '../lib/overview.mjs';
 import { quotedValue, readSettings, serviceBreakdown } from '../lib/projectFigures.mjs';
@@ -235,4 +235,129 @@ test('lib/quotes.js: listAllQuotes is only a new name for the existing quotes re
   const src = readFileSync(new URL('../lib/quotes.js', import.meta.url), 'utf8');
   assert.match(src, /^export \{ readQuotes as listAllQuotes \};$/m);
   assert.match(src, /^async function readQuotes\(\) \{\n  const tab = await quotesTab\(\);\n  return \(await readTab\(tab, `A:\$\{QLAST\}`, QUOTE_ID, \{ raw: true \}\)\)\.map\(toQuote\);\n\}$/m);
+});
+
+// ── Confirmed work ahead ─────────────────────────────────────────────────────────────
+
+test('weekly invoicing: last 8 weeks, credit notes off, drafts and older invoices left out', () => {
+  const docs = [
+    { kind: 'invoice', total: 8000, date: '2026-12-01' },
+    { kind: 'invoice', total: 4000, date: '2026-10-08' },                       // 55 days: in
+    { kind: 'invoice', total: 9999, date: '2026-10-07' },                       // 56 days: out
+    { kind: 'credit',  total: 800,  date: '2026-11-10' },
+    { kind: 'invoice', total: 5000, date: '2026-11-11', status: 'DRAFT' },
+  ];
+  assert.equal(weeklyInvoicing(docs, today), (8000 + 4000 - 800) / 8);
+  assert.equal(weeklyInvoicing([], today), 0);
+  assert.equal(weeklyInvoicing(null, today), null);
+});
+
+const aheadQuotes = [
+  { id: 'Q-1', kind: 'quote', projectCode: 'PRJ-A', contractSum: 20000, clientStatus: 'accepted' },
+  { id: 'Q-2', kind: 'vo', projectCode: 'PRJ-A', parentQuoteId: 'Q-1', contractSum: 3000, clientStatus: 'accepted', voNumber: 1 },
+  { id: 'Q-3', kind: 'vo', projectCode: 'PRJ-A', parentQuoteId: 'Q-1', contractSum: 9000, clientStatus: 'sent', voNumber: 2, createdAt: '2026-11-20' },
+  { id: 'Q-4', kind: 'quote', projectCode: 'PRJ-A', contractSum: 50000, clientStatus: 'sent' },      // not accepted: not counted
+  { id: 'Q-5', kind: 'quote', projectCode: 'PRJ-B', contractSum: 10000, clientStatus: '' },          // blank, billed before the rule
+  { id: 'Q-6', kind: 'quote', projectCode: 'PRJ-C', contractSum: 7000, clientStatus: 'sent' },       // nothing accepted
+  { id: 'Q-7', kind: 'quote', projectCode: 'PRJ-D', contractSum: 4000, clientStatus: 'accepted' },   // over-invoiced
+  { id: 'Q-8', kind: 'quote', projectCode: 'PRJ-E', contractSum: 6000, clientStatus: 'accepted' },   // completed
+];
+const aheadRows = [
+  { code: 'PRJ-A', completed: false, invoiced: 8000 },
+  { code: 'PRJ-B', completed: false, invoiced: 2500 },
+  { code: 'PRJ-C', completed: false, invoiced: 0 },
+  { code: 'PRJ-D', completed: false, invoiced: 4500 },
+  { code: 'PRJ-E', completed: true,  invoiced: 1000 },
+];
+const weekDocs = [{ kind: 'invoice', total: 16000, date: '2026-11-30' }];   // $2,000 a week
+
+test('work ahead: accepted quotes and agreed VOs on ongoing jobs, less invoiced, in weeks', () => {
+  const out = workAhead({ quotes: aheadQuotes, rows: aheadRows, billed: [{ quoteId: 'Q-5' }], docs: weekDocs, today });
+  // PRJ-A: 20000 + 3000 (VO 2 not answered) − 8000 = 15000; PRJ-B: 10000 − 2500 = 7500; PRJ-D: never below 0
+  assert.deepEqual(out, {
+    jobs: 3, agreed: 37000, remaining: 22500, weeklyInvoicing: 2000, weeksOfInvoicing: 8, weeks: 11.25,
+  });
+});
+
+test('work ahead: Xero down leaves remaining and weeks blank, never 0', () => {
+  const out = workAhead({ quotes: aheadQuotes, rows: aheadRows.map(r => ({ ...r, invoiced: null })), billed: [], docs: null, today });
+  assert.equal(out.remaining, null);
+  assert.equal(out.weeklyInvoicing, null);
+  assert.equal(out.weeks, null);
+  assert.equal(out.jobs, 2);           // no billing record passed: PRJ-B's blank answer is not taken as accepted
+  assert.equal(out.agreed, 27000);
+});
+
+test('work ahead: Xero down does not change the agreed figure, which rests on the Sheet alone', () => {
+  // The billing record ("billed before the rule") is a Sheets read: with it, Xero being down
+  // blanks remaining and weeks, but jobs and agreed are the figures shown when Xero is up.
+  const up = workAhead({ quotes: aheadQuotes, rows: aheadRows, billed: [{ quoteId: 'Q-5' }], docs: weekDocs, today });
+  const down = workAhead({ quotes: aheadQuotes, rows: aheadRows.map(r => ({ ...r, invoiced: null })), billed: [{ quoteId: 'Q-5' }], docs: null, today });
+  assert.equal(down.jobs, up.jobs);
+  assert.equal(down.agreed, up.agreed);
+  assert.equal(down.remaining, null);
+  // The route reads that record itself, not from the Xero matching bundle, which is lost whole when Xero fails
+  const src = readFileSync(new URL('../app/api/insights/route.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /matching\.billed/);
+  assert.match(src, /billedInvoiceIndex\(\)\.catch\(/);
+  assert.match(src, /workAhead\(\{ quotes: allQuotes, rows, billed, docs, today \}\)/);
+});
+
+test('work ahead: no invoicing in 8 weeks gives no weeks figure, not infinity', () => {
+  const out = workAhead({ quotes: aheadQuotes, rows: aheadRows, docs: [], today });
+  assert.equal(out.weeklyInvoicing, 0);
+  assert.equal(out.weeks, null);
+  assert.equal(out.remaining, 15000);
+});
+
+test('work ahead: no ongoing jobs gives zeros', () => {
+  assert.deepEqual(workAhead({ quotes: [], rows: [], docs: [], today }),
+    { jobs: 0, agreed: 0, remaining: 0, weeklyInvoicing: 0, weeksOfInvoicing: 8, weeks: null });
+});
+
+// ── Variation orders ─────────────────────────────────────────────────────────────────
+
+const voQuotes = [
+  { id: 'Q-1', kind: 'quote', projectCode: 'PRJ-A', clientStatus: 'accepted' },
+  { id: 'Q-2', kind: 'vo', projectCode: 'PRJ-A', voNumber: 1, contractSum: 1200, clientStatus: 'accepted', xeroInvoiceId: 'INV-1', billedAmount: 1200 },
+  { id: 'Q-3', kind: 'vo', projectCode: 'PRJ-A', voNumber: 2, contractSum: 800, clientStatus: 'accepted' },
+  { id: 'Q-4', kind: 'vo', projectCode: 'PRJ-A', voNumber: 3, contractSum: -300, clientStatus: 'accepted' },   // omission
+  { id: 'Q-5', kind: 'vo', projectCode: 'PRJ-A', voNumber: 4, contractSum: 999, clientStatus: 'sent', createdAt: '2026-11-30' },   // not agreed
+  { id: 'Q-6', kind: 'vo', projectCode: 'PRJ-A', voNumber: 5, contractSum: 400, clientStatus: '', createdAt: '2026-09-01' },   // before the rule: agreed
+  { id: 'Q-7', kind: 'quote', projectCode: 'PRJ-B', clientStatus: 'declined' },
+  { id: 'Q-8', kind: 'vo', projectCode: 'PRJ-B', voNumber: 1, contractSum: 5000, clientStatus: 'accepted' },   // on a declined quote
+  { id: 'Q-9', kind: 'quote', projectCode: 'PRJ-C', clientStatus: 'accepted' },
+  { id: 'Q-10', kind: 'vo', projectCode: 'PRJ-C', voNumber: 1, contractSum: 2500, clientStatus: 'accepted', xeroInvoiceId: 'INV-VOID', billedAmount: 2500 },
+  { id: 'Q-11', kind: 'vo', projectCode: 'GEN-000', voNumber: 1, contractSum: 1, clientStatus: 'accepted' },
+];
+const voProjects = [
+  { code: 'PRJ-A', address: '1 Tampines', status: 'active' },
+  { code: 'PRJ-C', address: '3 Joo Chiat', status: 'closed' },
+];
+
+test('variation orders: agreed VOs billed against unbilled, with the jobs that have unbilled ones', () => {
+  const docs = [{ kind: 'invoice', id: 'INV-1', total: 1200, number: 'INV-1' }];   // INV-VOID is gone from Xero
+  const out = variationOrders({ quotes: voQuotes, projects: voProjects, docs });
+  assert.equal(out.live, true);
+  assert.deepEqual(out.billed, { count: 1, amount: 1200 });
+  // VO 2 + VO 3 (omission) + VO 5 on PRJ-A; PRJ-C's VO is unbilled again, its invoice voided
+  assert.deepEqual(out.unbilled, { count: 4, amount: 800 - 300 + 400 + 2500 });
+  assert.deepEqual(out.agreed, { count: 5, amount: 1200 + 3400 });
+  assert.deepEqual(out.jobs, [
+    { code: 'PRJ-C', address: '3 Joo Chiat', completed: true, vos: ['VO 1'], amount: 2500 },
+    { code: 'PRJ-A', address: '1 Tampines', completed: false, vos: ['VO 2', 'VO 3', 'VO 5'], amount: 900 },
+  ]);
+});
+
+test('variation orders: Xero down keeps the Sheet record and says it is not live', () => {
+  const out = variationOrders({ quotes: voQuotes, projects: voProjects, docs: null });
+  assert.equal(out.live, false);
+  assert.deepEqual(out.billed, { count: 2, amount: 3700 });
+  assert.deepEqual(out.unbilled, { count: 3, amount: 900 });
+});
+
+test('variation orders: none gives zeros and no jobs', () => {
+  assert.deepEqual(variationOrders({}), {
+    live: false, agreed: { count: 0, amount: 0 }, billed: { count: 0, amount: 0 }, unbilled: { count: 0, amount: 0 }, jobs: [],
+  });
 });
