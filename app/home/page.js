@@ -116,6 +116,7 @@ export default function HomePage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: space.md }}>
               <button onClick={() => router.push('/overview')} style={button.secondary}>Overview</button>
               <button onClick={() => router.push('/money')} style={button.secondary}>Money</button>
+              <button onClick={() => router.push('/settings')} style={button.secondary}>Settings</button>
             </div>
           )}
           <button
