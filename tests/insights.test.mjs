@@ -284,8 +284,23 @@ test('work ahead: Xero down leaves remaining and weeks blank, never 0', () => {
   assert.equal(out.remaining, null);
   assert.equal(out.weeklyInvoicing, null);
   assert.equal(out.weeks, null);
-  assert.equal(out.jobs, 2);           // PRJ-B's billing is unknown, so its blank answer is not taken as accepted
+  assert.equal(out.jobs, 2);           // no billing record passed: PRJ-B's blank answer is not taken as accepted
   assert.equal(out.agreed, 27000);
+});
+
+test('work ahead: Xero down does not change the agreed figure, which rests on the Sheet alone', () => {
+  // The billing record ("billed before the rule") is a Sheets read: with it, Xero being down
+  // blanks remaining and weeks, but jobs and agreed are the figures shown when Xero is up.
+  const up = workAhead({ quotes: aheadQuotes, rows: aheadRows, billed: [{ quoteId: 'Q-5' }], docs: weekDocs, today });
+  const down = workAhead({ quotes: aheadQuotes, rows: aheadRows.map(r => ({ ...r, invoiced: null })), billed: [{ quoteId: 'Q-5' }], docs: null, today });
+  assert.equal(down.jobs, up.jobs);
+  assert.equal(down.agreed, up.agreed);
+  assert.equal(down.remaining, null);
+  // The route reads that record itself, not from the Xero matching bundle, which is lost whole when Xero fails
+  const src = readFileSync(new URL('../app/api/insights/route.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /matching\.billed/);
+  assert.match(src, /billedInvoiceIndex\(\)\.catch\(/);
+  assert.match(src, /workAhead\(\{ quotes: allQuotes, rows, billed, docs, today \}\)/);
 });
 
 test('work ahead: no invoicing in 8 weeks gives no weeks figure, not infinity', () => {

@@ -16,7 +16,7 @@ import { readTab, getConfig, sharedReads } from '@/lib/sheets';
 import { projectsTab, PROJECT_COL } from '@/lib/projects';
 import { listCosts } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
-import { allProjectQuoteFigures, listAllQuotes } from '@/lib/quotes';
+import { allProjectQuoteFigures, listAllQuotes, billedInvoiceIndex } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { todaySingapore } from '@/lib/dates';
 import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
@@ -66,7 +66,9 @@ function docsByProject({ docs, projects, links, billed }) {
 export const GET = sharedReads(async () => {
   try {
     // listAllQuotes() is the same Quotes read as allProjectQuoteFigures(), shared by sharedReads()
-    const [projects, costs, receipted, quotes, allQuotes, config, matching] = await Promise.all([
+    // billedInvoiceIndex() is a Sheets record (the same reads loadMatching() makes, shared), read
+    // on its own so "billed before the acceptance rule" does not depend on Xero being up
+    const [projects, costs, receipted, quotes, allQuotes, billed, config, matching] = await Promise.all([
       readProjects(),
       listCosts(),
       listReceiptedExpenses(),
@@ -77,6 +79,10 @@ export const GET = sharedReads(async () => {
       listAllQuotes().catch(err => {
         console.error('Insights quote list error:', err.message);
         return null;
+      }),
+      billedInvoiceIndex().catch(err => {
+        console.error('Insights billed index error:', err.message);
+        return [];
       }),
       settings().catch(() => readSettings()),
       loadMatching().then(m => ({ ok: true, ...m })).catch(err => {
@@ -95,7 +101,7 @@ export const GET = sharedReads(async () => {
       propertyTypes: marginByPropertyType(rows, config),
       owed:          moneyOwedByAge(docs, today, config),
       winRate:       allQuotes ? quoteWinRate(allQuotes, today) : null,
-      ahead:         allQuotes ? workAhead({ quotes: allQuotes, rows, billed: matching.billed, docs, today }) : null,
+      ahead:         allQuotes ? workAhead({ quotes: allQuotes, rows, billed, docs, today }) : null,
       vos:           allQuotes ? variationOrders({ quotes: allQuotes, projects, docs }) : null,
       settings: config,
       xero: matching.ok ? { fetchedAt: matching.xeroFetchedAt } : { error: matching.error },
