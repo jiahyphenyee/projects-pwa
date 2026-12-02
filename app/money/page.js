@@ -1,0 +1,231 @@
+'use client';
+
+// Money: every expense across projects, on one screen, with one search box and a few
+// filters. Admins only, like the project Summary. Read-only: never edits in place.
+//
+// Data comes from /api/money in one round trip; searching, filtering and every total are
+// lib/money.mjs on the client, so the last good copy still works offline. It shows at
+// once, labelled with its age, until the fresh one lands.
+
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import AppShell from '@/app/components/AppShell';
+import Tag from '@/app/components/Tag';
+import StatTile from '@/app/components/dashboard/StatTile';
+import Panel from '@/app/components/dashboard/Panel';
+import { TileGrid, DashboardStack } from '@/app/components/dashboard/Grid';
+import { scrollBox, table, th, td, firstCol, lastCol, rowRule } from '@/app/components/dashboard/table';
+import { money } from '@/app/components/project/format';
+import { useViewer } from '@/lib/useViewer';
+import { PERMISSIONS } from '@/lib/roles.mjs';
+import { readCache, writeCache, describeAge } from '@/lib/localCache';
+import { formatIsoDate } from '@/lib/dates';
+import { needsAssigning, filterExpenses, expenseTotal, headline, monthsOf, NO_PROJECT } from '@/lib/money.mjs';
+import { color, font, input, radius, space } from '@/lib/theme';
+
+const CACHE_KEY = 'money:v1';
+const ASSIGN_LIMIT = 25;
+const ROW_LIMIT = 200;
+
+const CHEVRON = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%236B7280' stroke-width='1.75' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`;
+const select = {
+  ...input, appearance: 'none', WebkitAppearance: 'none',
+  backgroundImage: CHEVRON, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 14px center',
+  paddingRight: 36,
+};
+
+const banner = tone => ({
+  margin: 0, padding: `${space.sm}px ${space.md}px`, borderRadius: radius.md, fontSize: font.size.xs,
+  background: tone === 'danger' ? color.dangerLight : color.accentLight,
+  color: tone === 'danger' ? color.danger : color.accent,
+});
+const muted = { color: color.subtle };
+const meta = { fontSize: font.size.xs, color: color.subtle, whiteSpace: 'normal' };
+const linkButton = {
+  background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left',
+  fontFamily: font.stack, fontSize: font.size.sm, fontWeight: 600, color: color.primary,
+};
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const monthLabel = ym => {
+  const [y, m] = ym.split('-').map(Number);
+  return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
+};
+
+export default function MoneyPage() {
+  const router = useRouter();
+  const { can, ready } = useViewer();
+  const allowed = ready && can(PERMISSIONS.SUMMARY);
+
+  const [data, setData]     = useState(null);
+  const [staleAt, setStale] = useState(null);
+  const [error, setError]   = useState('');
+  const [query, setQuery]   = useState('');
+  const [project, setProject]   = useState('');
+  const [category, setCategory] = useState('');
+  const [month, setMonth]   = useState('');
+
+  useEffect(() => {
+    if (ready && !allowed) router.replace('/home');
+  }, [ready, allowed, router]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    let live = true;
+    const cached = readCache(CACHE_KEY);
+    if (cached) { setData(cached.data); setStale(describeAge(cached.cachedAt)); }
+
+    fetch('/api/money')
+      .then(r => r.json())
+      .then(json => {
+        if (!live) return;
+        if (json.error) { setError(json.error); return; }
+        setData(json); setStale(null); setError('');
+        writeCache(CACHE_KEY, json);
+      })
+      .catch(() => { if (live) setError('Could not load expenses'); });
+    return () => { live = false; };
+  }, [allowed]);
+
+  const expenses = useMemo(() => data?.expenses || [], [data]);
+
+  const shownExpenses = useMemo(() => filterExpenses(expenses, { query, project, category, month }), [expenses, query, project, category, month]);
+  const toAssign = useMemo(() => expenses.filter(needsAssigning), [expenses]);
+  const tiles = useMemo(() => headline({ expenses, expensesInView: shownExpenses }), [expenses, shownExpenses]);
+
+  const projects = useMemo(
+    () => [...(data?.projects || [])].sort((a, b) => (a.address || a.code).localeCompare(b.address || b.code)),
+    [data],
+  );
+  const categories = useMemo(() => [...new Set(expenses.map(r => r.categoryCode).filter(Boolean))].sort(), [expenses]);
+  const months = useMemo(() => monthsOf(expenses), [expenses]);
+
+  const filtered = query.trim() || project || month || category;
+  const clear = () => { setQuery(''); setProject(''); setCategory(''); setMonth(''); };
+
+  return (
+    <AppShell title="Money" subtitle="Every expense" onBack={() => router.push('/home')} layout="dashboard">
+      {!allowed && <p style={{ fontSize: font.size.sm, color: color.muted }}>Loading…</p>}
+
+      {allowed && (
+        <DashboardStack>
+          {error && <p style={banner('danger')}>{error}</p>}
+          {staleAt && !error && <p style={banner()}>Showing figures saved {staleAt}. Refreshing…</p>}
+
+          <TileGrid>
+            <StatTile label="Expenses in view" value={data ? money(tiles.inView.amount) : '…'}
+              note={data ? `${plural(tiles.inView.count, 'expense')}${filtered ? ' · filtered' : ''}` : null} />
+            <StatTile label="Needs assigning" value={data ? String(tiles.toAssign.count) : '…'}
+              note={data ? `${money(tiles.toAssign.amount)} with no project or category` : null} />
+          </TileGrid>
+
+          {data && toAssign.length > 0 && (
+            <Panel title={`Needs assigning · ${toAssign.length}`}
+              subtitle="No project, or a job's expense with no category (GEN-000 overheads need none). Fix receipted ones in the expense app, the rest on their project's Costs screen.">
+              <ExpenseTable rows={toAssign.slice(0, ASSIGN_LIMIT)} />
+              {toAssign.length > ASSIGN_LIMIT && (
+                <p style={{ ...meta, margin: `${space.sm}px 0 0` }}>
+                  {toAssign.length - ASSIGN_LIMIT} more — pick &ldquo;No project&rdquo; in the Expenses filter to see them.
+                </p>
+              )}
+            </Panel>
+          )}
+
+          <Panel title="Expenses" subtitle="Project costs and receipted expenses, every project. Rejected claims are left out.">
+            <div style={{
+              display: 'grid', gap: space.sm, marginBottom: space.md,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
+            }}>
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+                placeholder="Search amount, payee, description, address…" aria-label="Search expenses"
+                style={{ ...input, gridColumn: '1 / -1' }} />
+              <select value={project} onChange={e => setProject(e.target.value)} aria-label="Project" style={select}>
+                <option value="">All projects</option>
+                <option value={NO_PROJECT}>No project</option>
+                {projects.map(p => <option key={p.code} value={p.code}>{p.address || p.code}</option>)}
+              </select>
+              <select value={category} onChange={e => setCategory(e.target.value)} aria-label="Category" style={select}>
+                <option value="">All categories</option>
+                {categories.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Month" style={select}>
+                <option value="">All months</option>
+                {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
+              </select>
+            </div>
+
+            {data && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: space.md, marginBottom: space.sm, fontSize: font.size.sm }}>
+                <span><strong>{plural(shownExpenses.length, 'expense')}</strong> · {money(expenseTotal(shownExpenses))}</span>
+                {filtered && <button type="button" onClick={clear} style={{ ...linkButton, fontSize: font.size.xs }}>Clear search and filters</button>}
+              </div>
+            )}
+
+            {!data && !error && <p style={{ margin: 0, fontSize: font.size.sm, color: color.muted }}>Loading…</p>}
+            {data && <ExpenseTable rows={shownExpenses} limit={ROW_LIMIT} />}
+          </Panel>
+        </DashboardStack>
+      )}
+    </AppShell>
+  );
+}
+
+function Empty({ children }) {
+  return <p style={{ margin: 0, padding: `${space.md}px 0`, fontSize: font.size.sm, color: color.muted }}>{children}</p>;
+}
+
+function More({ shown, total }) {
+  if (total <= shown) return null;
+  return <p style={{ ...meta, margin: `${space.sm}px 0 0` }}>Showing the newest {shown} of {total}. Search or filter to narrow them down.</p>;
+}
+
+function ProjectText({ row }) {
+  if (!row.projectCode) return <Tag variant="notInvoiced">No project</Tag>;
+  return (
+    <>
+      <Link href={`/projects/${encodeURIComponent(row.projectCode)}`} style={{ color: color.text, textDecoration: 'none' }}>{row.address || row.projectCode}</Link>
+      <div style={meta}>{row.projectCode}</div>
+    </>
+  );
+}
+
+function ExpenseTable({ rows, limit = rows.length }) {
+  if (!rows.length) return <Empty>No expenses match.</Empty>;
+  const shown = rows.slice(0, limit);
+  return (
+    <>
+      <div style={scrollBox}>
+        <table style={table}>
+          <thead>
+            <tr>
+              <th style={{ ...th, ...firstCol }}>Date</th>
+              <th style={{ ...th, textAlign: 'left' }}>Expense</th>
+              <th style={{ ...th, textAlign: 'left' }}>Project</th>
+              <th style={{ ...th, textAlign: 'left' }}>Category</th>
+              <th style={{ ...th, ...lastCol }}>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(r => (
+              <tr key={r.id} style={rowRule}>
+                <td style={{ ...td, ...firstCol }}>{formatIsoDate(r.date) || '—'}</td>
+                <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 200 }}>
+                  <span style={{ fontWeight: 600 }}>{r.description || r.id}</span>
+                  <div style={meta}>
+                    {[r.receipted ? 'Receipted' : '', r.payee, r.submittedBy && `by ${r.submittedBy}`, r.status === 'pending' ? 'pending review' : ''].filter(Boolean).join(' · ')}
+                  </div>
+                </td>
+                <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 160 }}><ProjectText row={r} /></td>
+                <td style={{ ...td, textAlign: 'left' }}>
+                  {r.categoryCode ? <Tag>{r.categoryCode}</Tag> : <span style={muted}>—</span>}
+                </td>
+                <td style={{ ...td, ...lastCol, fontWeight: 600 }}>{money(r.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <More shown={shown.length} total={rows.length} />
+    </>
+  );
+}

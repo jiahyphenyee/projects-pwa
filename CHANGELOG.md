@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- Money screen (admins, from Home): every expense across projects, one search box (amounts however typed, payee, description, address, submitter), project / category / month filters with a count and total, and a "Needs assigning" list.
 - Overview screen (admins, from Home): every project on one screen with company tiles (ongoing, not yet invoiced, outstanding, average margin, needs attention) and Ongoing / Completed tables, each row opening its Summary.
 - "Paste from Excel" under the quote lines: paste rows copied from Excel, check how each column was read (and change it), then add them; text-only rows become section titles, total and GST rows start unticked, unreadable numbers are flagged, never guessed.
 - Summary: a Quotes table, one row per quote (quoted, VOs, cost, margin, invoiced, paid, outstanding; tap a quote for its costs), with "Not on a quote" for costs no quote's trade covers and invoices raised by hand. A cost counts on the quote picked in its new Quote field (Project costs O `quote_id`), else on the first quote whose trade is its category.
