@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- Money screen: tap a receipted expense to see its receipt (read-only, from its Xero bill), or a project cost to open its project's Costs screen.
 - Money screen: an Invoices tab with every Xero sales invoice and credit note across projects (search by invoice number too, paid / unpaid filter, PDF download), plus Unpaid and To chase tiles; drafts are listed, never counted.
 - Money screen (admins, from Home): every expense across projects, one search box (amounts however typed, payee, description, address, submitter), project / category / month filters with a count and total, and a "Needs assigning" list.
 - Overview screen (admins, from Home): every project on one screen with company tiles (ongoing, not yet invoiced, outstanding, average margin, needs attention) and Ongoing / Completed tables, each row opening its Summary.

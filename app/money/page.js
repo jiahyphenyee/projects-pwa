@@ -2,14 +2,14 @@
 
 // Money: every expense and every Xero sales invoice across projects, on one screen, with
 // one search box over both and a few filters. Admins only, like the project Summary.
-// Read-only: never edits in place; an unassigned invoice links to the project Invoices
-// screens where it can be linked.
+// Read-only: a row opens where it is fixed (the receipt, the project's Costs screen, the
+// project's Invoices screen), never edits in place.
 //
 // Data comes from /api/money in one round trip; searching, filtering, invoice ages and
 // every total are lib/money.mjs on the client, so the last good copy still works offline
 // and ages correctly. It shows at once, labelled with its age, until the fresh one lands.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppShell from '@/app/components/AppShell';
@@ -19,6 +19,7 @@ import StatTile from '@/app/components/dashboard/StatTile';
 import Panel from '@/app/components/dashboard/Panel';
 import { TileGrid, DashboardStack } from '@/app/components/dashboard/Grid';
 import { scrollBox, table, th, td, firstCol, lastCol, rowRule } from '@/app/components/dashboard/table';
+import ReceiptSheet from '@/app/components/money/ReceiptSheet';
 import { money, INVOICE_STATE } from '@/app/components/project/format';
 import { useViewer } from '@/lib/useViewer';
 import { PERMISSIONS } from '@/lib/roles.mjs';
@@ -73,6 +74,7 @@ export default function MoneyPage() {
   const [category, setCategory] = useState('');
   const [paid, setPaid]     = useState('');
   const [month, setMonth]   = useState('');
+  const [receipt, setReceipt] = useState(null);
 
   useEffect(() => {
     if (ready && !allowed) router.replace('/home');
@@ -114,6 +116,11 @@ export default function MoneyPage() {
   const categories = useMemo(() => [...new Set(expenses.map(r => r.categoryCode).filter(Boolean))].sort(), [expenses]);
   const months = useMemo(() => monthsOf(expenses, invoices), [expenses, invoices]);
 
+  const openExpense = useCallback(row => {
+    if (row.receipted) setReceipt(row);
+    else if (row.projectCode) router.push(`/projects/${encodeURIComponent(row.projectCode)}/costs`);
+  }, [router]);
+
   const filtered = query.trim() || project || month || (tab === 'expenses' ? category : paid);
   const clear = () => { setQuery(''); setProject(''); setCategory(''); setPaid(''); setMonth(''); };
   const chase = data?.settings?.chaseAfterDays;
@@ -144,7 +151,7 @@ export default function MoneyPage() {
           {data && toAssign.length > 0 && (
             <Panel title={`Needs assigning · ${toAssign.length}`}
               subtitle="No project, or a job's expense with no category (GEN-000 overheads need none). Fix receipted ones in the expense app, the rest on their project's Costs screen.">
-              <ExpenseTable rows={toAssign.slice(0, ASSIGN_LIMIT)} />
+              <ExpenseTable rows={toAssign.slice(0, ASSIGN_LIMIT)} onOpen={openExpense} />
               {toAssign.length > ASSIGN_LIMIT && (
                 <p style={{ ...meta, margin: `${space.sm}px 0 0` }}>
                   {toAssign.length - ASSIGN_LIMIT} more — pick &ldquo;No project&rdquo; in the Expenses filter to see them.
@@ -205,13 +212,15 @@ export default function MoneyPage() {
             )}
 
             {!data && !error && <p style={{ margin: 0, fontSize: font.size.sm, color: color.muted }}>Loading…</p>}
-            {data && tab === 'expenses' && <ExpenseTable rows={shownExpenses} limit={ROW_LIMIT} />}
+            {data && tab === 'expenses' && <ExpenseTable rows={shownExpenses} onOpen={openExpense} limit={ROW_LIMIT} />}
             {data && tab === 'invoices' && (data.xero?.error
               ? <Empty>Xero invoices could not be loaded.</Empty>
               : <InvoiceTable rows={shownInvoices} limit={ROW_LIMIT} />)}
           </Panel>
         </DashboardStack>
       )}
+
+      {receipt && <ReceiptSheet row={receipt} onClose={() => setReceipt(null)} />}
     </AppShell>
   );
 }
@@ -240,7 +249,7 @@ function ProjectText({ row }) {
   );
 }
 
-function ExpenseTable({ rows, limit = rows.length }) {
+function ExpenseTable({ rows, onOpen, limit = rows.length }) {
   if (!rows.length) return <Empty>No expenses match.</Empty>;
   const shown = rows.slice(0, limit);
   return (
@@ -261,7 +270,9 @@ function ExpenseTable({ rows, limit = rows.length }) {
               <tr key={r.id} style={rowRule}>
                 <td style={{ ...td, ...firstCol }}>{formatIsoDate(r.date) || '—'}</td>
                 <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 200 }}>
-                  <span style={{ fontWeight: 600 }}>{r.description || r.id}</span>
+                  {r.receipted || r.projectCode
+                    ? <button type="button" onClick={() => onOpen(r)} style={linkButton}>{r.description || r.id}</button>
+                    : <span style={{ fontWeight: 600 }}>{r.description || r.id}</span>}
                   <div style={meta}>
                     {[r.receipted ? 'Receipted' : '', r.payee, r.submittedBy && `by ${r.submittedBy}`, r.status === 'pending' ? 'pending review' : ''].filter(Boolean).join(' · ')}
                   </div>
