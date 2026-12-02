@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- Insights screen (admins, from Home): margin by service and by property type across completed jobs, with below-target services marked; read-only.
 - Money screen: tap a receipted expense to see its receipt (read-only, from its Xero bill), or a project cost to open its project's Costs screen.
 - Money screen: an Invoices tab with every Xero sales invoice and credit note across projects (search by invoice number too, paid / unpaid filter, PDF download), plus Unpaid and To chase tiles; drafts are listed, never counted.
 - Money screen (admins, from Home): every expense across projects, one search box (amounts however typed, payee, description, address, submitter), project / category / month filters with a count and total, and a "Needs assigning" list.
