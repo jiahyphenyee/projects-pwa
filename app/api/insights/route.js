@@ -1,7 +1,7 @@
 // The Insights screen's figures, in one round trip.
 //
 //   GET /api/insights
-//     → { services, propertyTypes, owed, winRate, ahead, vos, settings, xero: { error? | fetchedAt }, fetchedAt }
+//     → { services, propertyTypes, owed, paidIn, winRate, ahead, vos, settings, xero: { error? | fetchedAt }, fetchedAt }
 //
 // Read-only. The same reads as /api/overview — each tab once (Projects, Project costs,
 // Receipted expenses, Quotes, Quote lines, plus the matching inputs) and Xero once — never
@@ -22,7 +22,7 @@ import { todaySingapore } from '@/lib/dates';
 import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
 import {
-  marginByService, marginByPropertyType, moneyOwedByAge, quoteWinRate, workAhead, variationOrders,
+  marginByService, marginByPropertyType, moneyOwedByAge, daysToGetPaid, quoteWinRate, workAhead, variationOrders,
 } from '@/lib/insights.mjs';
 
 const PROJECT_ID = /^(PRJ-|GEN-)/;
@@ -94,6 +94,7 @@ export const GET = sharedReads(async () => {
       services:      marginByService({ projects, costs, receipted, quotes, settings: config }),
       propertyTypes: marginByPropertyType(rows, config),
       owed:          moneyOwedByAge(docs, today, config),
+      paidIn:        daysToGetPaid(docs, today),
       winRate:       allQuotes ? quoteWinRate(allQuotes, today) : null,
       ahead:         allQuotes ? workAhead({ quotes: allQuotes, rows, billed: matching.billed, docs, today }) : null,
       vos:           allQuotes ? variationOrders({ quotes: allQuotes, projects, docs }) : null,

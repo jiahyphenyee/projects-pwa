@@ -23,7 +23,7 @@ import { PERMISSIONS } from '@/lib/roles.mjs';
 import { readCache, writeCache, describeAge } from '@/lib/localCache';
 import { color, font, radius, space } from '@/lib/theme';
 
-const CACHE_KEY = 'insights:v3';
+const CACHE_KEY = 'insights:v4';
 
 const banner = tone => ({
   margin: 0, padding: `${space.sm}px ${space.md}px`, borderRadius: radius.md, fontSize: font.size.xs,
@@ -93,7 +93,7 @@ export default function InsightsPage() {
 
           {data && (
             <Panel title="Money owed by age" subtitle="Approved Xero invoices with money due, by days since the invoice date">
-              <OwedTiles owed={data.owed} settings={data.settings} />
+              <OwedTiles owed={data.owed} paidIn={data.paidIn} settings={data.settings} />
             </Panel>
           )}
 
@@ -198,7 +198,7 @@ function PropertyTypeTable({ rows }) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function OwedTiles({ owed, settings }) {
+function OwedTiles({ owed, paidIn, settings }) {
   // Xero unreadable: the amounts are unknown, so the tiles say "—", never $0
   const chase = settings?.chaseAfterDays ?? 30;
   const overdue = settings?.overdueAfterDays ?? 60;
@@ -213,10 +213,23 @@ function OwedTiles({ owed, settings }) {
         <StatTile label="Total owed" value={owed ? money(owed.total.amount) : '—'} muted={!owed}
           note={owed ? plural(owed.total.count, 'invoice') : null} />
       </TileGrid>
-      <p style={{ ...quiet, fontSize: font.size.xs }}>
-        Average days to get paid is not shown: the invoice details this app reads from Xero do not include the date an invoice was paid.
-      </p>
+      <TileGrid>
+        <PaidInTile paidIn={paidIn} />
+      </TileGrid>
     </div>
+  );
+}
+
+// Days from invoice date to fully paid, over invoices paid in the last 90 days. "—" when
+// Xero could not be read or nothing was paid in the window — never 0 days.
+function PaidInTile({ paidIn }) {
+  const shown = paidIn && paidIn.count > 0;
+  const days = n => `${Math.round(n)} day${Math.round(n) === 1 ? '' : 's'}`;
+  return (
+    <StatTile label="Average days to get paid" value={shown ? days(paidIn.average) : '—'} muted={!shown}
+      note={!paidIn ? 'Xero could not be read'
+        : shown ? `Median ${days(paidIn.median)} · ${plural(paidIn.count, 'invoice')} paid in the last ${paidIn.days} days`
+        : `No invoice fully paid in the last ${paidIn.days} days`} />
   );
 }
 

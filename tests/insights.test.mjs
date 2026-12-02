@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   marginByService, marginByPropertyType, propertyTypeLabel, NOT_SET,
-  moneyOwedByAge, quoteWinRate, daysBefore, weeklyInvoicing, workAhead, variationOrders,
+  moneyOwedByAge, daysToGetPaid, quoteWinRate, daysBefore, weeklyInvoicing, workAhead, variationOrders,
 } from '../lib/insights.mjs';
 import { overviewRows } from '../lib/overview.mjs';
 import { quotedValue, readSettings, serviceBreakdown } from '../lib/projectFigures.mjs';
@@ -188,6 +188,49 @@ test('money owed by age: Xero down is null, nothing owed is zeros', () => {
   const none = moneyOwedByAge([], today, settings);
   assert.deepEqual(none.total, { count: 0, amount: 0 });
   assert.ok(none.bands.every(b => b.count === 0 && b.amount === 0));
+});
+
+// ── Days to get paid ─────────────────────────────────────────────────────────────────
+
+const paid = (date, paidDate, fields = {}) => ({ kind: 'invoice', status: 'PAID', total: 100, due: 0, date, paidDate, ...fields });
+
+test('days to get paid: average and median from invoice date to fully paid, calendar days', () => {
+  const out = daysToGetPaid([
+    paid('2026-11-01', '2026-11-11'),     // 10 days
+    paid('2026-10-25', '2026-11-24'),     // 30 days, across a month end
+    paid('2026-11-20', '2026-11-22'),     // 2 days
+    paid('2026-11-30', '2026-11-28'),     // paid ahead of the invoice date: 0 days
+  ], today);
+  assert.deepEqual(out, { days: 90, count: 4, average: 10.5, median: 6 });
+});
+
+test('days to get paid: only invoices fully paid in the last 90 days', () => {
+  const out = daysToGetPaid([
+    paid('2026-08-01', '2026-09-04'),     // paid 89 days ago: in (34 days)
+    paid('2026-08-01', '2026-09-03'),     // paid 90 days ago: out
+    paid('2026-11-01', '2026-12-03'),     // dated after today: out
+    paid('2026-11-01', '2026-12-02'),     // paid today: in (31 days)
+    paid('2026-11-01', ''),               // no paid date: out
+  ], today);
+  assert.deepEqual(out, { days: 90, count: 2, average: 32.5, median: 32.5 });
+});
+
+test('days to get paid: credit notes, drafts and part-paid invoices never count', () => {
+  const out = daysToGetPaid([
+    paid('2026-11-01', '2026-11-05', { kind: 'credit' }),
+    paid('2026-11-01', '2026-11-05', { status: 'DRAFT' }),
+    paid('2026-11-01', '2026-11-05', { status: 'SUBMITTED' }),
+    paid('2026-11-01', '2026-11-05', { status: 'AUTHORISED', due: 40 }),
+    paid('2026-11-01', '2026-11-08'),
+  ], today);
+  assert.deepEqual(out, { days: 90, count: 1, average: 7, median: 7 });
+});
+
+test('days to get paid: none paid is a count of 0 with no average; Xero down is null', () => {
+  assert.deepEqual(daysToGetPaid([], today), { days: 90, count: 0, average: null, median: null });
+  assert.deepEqual(daysToGetPaid([{ kind: 'invoice', status: 'AUTHORISED', date: '2026-11-01', paidDate: '' }], today),
+    { days: 90, count: 0, average: null, median: null });
+  assert.equal(daysToGetPaid(null, today), null);
 });
 
 // ── Quote win rate ───────────────────────────────────────────────────────────────────

@@ -4,6 +4,7 @@ Every pull request William (or Claude on his behalf) opens, newest first. Jia Ye
 
 | Date | Branch | What | Status |
 |---|---|---|---|
+| 2026-12-03 | william/insights-4 | Insights 4/4: average days to get paid, from Xero's fully-paid date, read-only (on top of insights-3) | Open for review |
 | 2026-12-02 | william/insights-3 | Insights 3/3: confirmed work ahead and variation orders billed vs unbilled, read-only (on top of insights-2) | Open for review |
 | 2026-12-02 | william/insights-2 | Insights 2/3: money owed by age and quote win rate, read-only (on top of insights-1) | Open for review |
 | 2026-12-02 | william/insights-1 | Insights 1/3: where the margin is (by service, by property type), read-only | Open for review |
