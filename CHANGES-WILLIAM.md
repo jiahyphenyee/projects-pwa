@@ -4,6 +4,7 @@ Every pull request William (or Claude on his behalf) opens, newest first. Jia Ye
 
 | Date | Branch | What | Status |
 |---|---|---|---|
+| 2026-12-02 | william/insights-1 | Insights 1/3: where the margin is (by service, by property type), read-only | Open for review |
 | 2026-12-02 | william/money-3-receipts | Money 3/3: tap an expense to see its receipt, read-only (on top of money-2-invoices) | Open for review |
 | 2026-12-02 | william/money-2-invoices | Money 2/3: Xero invoices tab on the Money screen, read-only (on top of money-1-expenses) | Open for review |
 | 2026-12-02 | william/money-1-expenses | Money 1/3: every expense across projects, with search and filters, read-only (replaces #22 with 2/3 and 3/3) | Open for review |
