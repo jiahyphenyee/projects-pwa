@@ -4,7 +4,8 @@ Every pull request William (or Claude on his behalf) opens, newest first. Jia Ye
 
 | Date | Branch | What | Status |
 |---|---|---|---|
-| 2026-12-02 | william/overview | Overview: every project on one screen (dashboard checkpoint 2), read-only | Open for review |
+| 2026-12-02 | william/money-1-expenses | Money 1/3: every expense across projects, with search and filters, read-only (replaces #22 with 2/3 and 3/3) | Open for review |
+| 2026-12-02 | william/overview | Overview: every project on one screen (dashboard checkpoint 2), read-only | Merged #21 |
 | 2026-12-01 | william/paste-from-excel | "Paste from Excel" on the quote screen, with a column-check preview (no Sheet change) | Merged #20 |
 | 2026-12-01 | william/shared-sheet-reads | Fix "Could not load costs": page loads share identical Sheets reads for 15 s (Google read quota) | Merged #19 |
 | 2026-11-08 | william/quote-costing | [schema] Quotes table on the Summary; Quote field on costs (Project costs O quote_id) | Merged #18 |
