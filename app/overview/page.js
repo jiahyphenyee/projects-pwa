@@ -22,6 +22,7 @@ import { money, percent, FLAG_VARIANT } from '@/app/components/project/format';
 import { useViewer } from '@/lib/useViewer';
 import { PERMISSIONS } from '@/lib/roles.mjs';
 import { FLAG_LABELS } from '@/lib/projectFigures.mjs';
+import { dateKey } from '@/lib/overview.mjs';
 import { readCache, writeCache, describeAge } from '@/lib/localCache';
 import { color, font, radius, space } from '@/lib/theme';
 
@@ -128,7 +129,7 @@ function byAttention(a, b) {
 }
 // Latest closed first
 function byClosed(a, b) {
-  return (b.closedDate || '').localeCompare(a.closedDate || '') || a.address.localeCompare(b.address);
+  return dateKey(b.closedDate) - dateKey(a.closedDate) || a.address.localeCompare(b.address);
 }
 
 function ProjectCell({ row, onOpen }) {
