@@ -5,7 +5,7 @@
 // and every column can be re-pointed first. The parsing is lib/pasteLines.mjs.
 
 import { useMemo, useState } from 'react';
-import { splitCells, guessColumns, toRows, addPasted, mappingProblem, FIELDS, FIELD_LABELS } from '@/lib/pasteLines.mjs';
+import { splitCells, guessColumns, pricePairs, usePair, toRows, addPasted, mappingProblem, FIELDS, FIELD_LABELS } from '@/lib/pasteLines.mjs';
 import { lineAmount } from '@/lib/quoteMaths.mjs';
 import { formatAmount } from '@/app/components/TotalsCard';
 import { color, font, radius, space } from '@/lib/theme';
@@ -19,6 +19,11 @@ const btn = {
 };
 const th = { textAlign: 'left', fontSize: font.size.xs, fontWeight: 600, color: color.muted, padding: '6px 8px' };
 const td = { padding: '6px 8px', borderTop: `1px solid ${color.border}`, verticalAlign: 'top' };
+
+const PAIR_KEY = 'pasteLines.pricePair';
+function remembered() {
+  try { return JSON.parse(localStorage.getItem(PAIR_KEY) || 'null'); } catch { return null; }
+}
 
 export default function PasteLines({ rows, onAdd, onShowUnit, service, allowNegative, disabled }) {
   const [open, setOpen] = useState(false);
@@ -38,6 +43,9 @@ export default function PasteLines({ rows, onAdd, onShowUnit, service, allowNega
   }));
   const adding = pasted.filter(r => r.include);
   const missing = mappingProblem(columns);
+  // Several sets of prices in the paste (Yeasin's, final, list rate; hidden columns come too)
+  const pairs = useMemo(() => pricePairs(grid, columns, { hasHeader }), [grid, columns, hasHeader]);
+  const chosen = pairs.find(p => columns[p.price] === 'unitPrice' && columns[p.amount] === 'amount');
   const total = adding.reduce((sum, r) => sum + (r.kind === 'item' ? lineAmount(Number(r.qty), Number(r.unitPrice)) : 0), 0);
 
   function reset() {
@@ -47,8 +55,16 @@ export default function PasteLines({ rows, onAdd, onShowUnit, service, allowNega
   function read(text) {
     const g = splitCells(text);
     const guess = guessColumns(g);
-    setGrid(g); setColumns(guess.columns); setHasHeader(guess.hasHeader);
+    // The same sheet pasted again: start from the prices picked last time
+    const last = remembered();
+    const again = last && guess.pairs.find(p => p.price === last.price && g[0]?.length === last.width);
+    setGrid(g); setColumns(again ? usePair(guess.columns, again) : guess.columns); setHasHeader(guess.hasHeader);
     setSkip(new Set()); setTicked(new Set());
+  }
+
+  function choose(pair) {
+    setColumns(usePair(columns, pair));
+    try { localStorage.setItem(PAIR_KEY, JSON.stringify({ width: grid[0]?.length, price: pair.price })); } catch {}
   }
 
   function headings(on) {
@@ -94,6 +110,22 @@ export default function PasteLines({ rows, onAdd, onShowUnit, service, allowNega
       ) : (
         <>
           <div style={{ fontWeight: 600 }}>Check the lines before adding them</div>
+          {pairs.length > 1 && (
+            <div style={{ display: 'grid', gap: 6, padding: space.sm, ...box, borderColor: chosen ? color.border : color.danger }}>
+              <div style={{ fontWeight: 600, fontSize: font.size.sm }}>
+                This paste has {pairs.length} sets of prices. Which go on the quote?
+              </div>
+              <div style={{ fontSize: font.size.xs, color: color.muted }}>
+                Excel and Google Sheets copy hidden columns too, so this can include prices you cannot see in the sheet.
+              </div>
+              {pairs.map(p => (
+                <label key={p.price} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: font.size.sm, cursor: 'pointer' }}>
+                  <input type="radio" name="price-pair" checked={chosen === p} onChange={() => choose(p)} />
+                  <span><b>{p.label}</b> <span style={{ color: color.muted }}>e.g. {p.example}</span></span>
+                </label>
+              ))}
+            </div>
+          )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: space.sm, alignItems: 'center', fontSize: font.size.xs }}>
             <span style={{ color: color.muted }}>Columns:</span>
             {columns.map((field, i) => (
