@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitCells, parseNumber, guessColumns, toRows, addPasted, mappingProblem } from '../lib/pasteLines.mjs';
+import { splitCells, parseNumber, guessColumns, toRows, addPasted, mappingProblem, usePair } from '../lib/pasteLines.mjs';
 
 const plain = rows => rows.map(({ kind, description, service, qty, unit, unitPrice, include, problem }) =>
   ({ kind, description, service, qty, unit, unitPrice, include, problem }));
@@ -25,7 +25,7 @@ test('numbers read with $, S$, commas and accounting brackets', () => {
 test('a header row names the columns and is not added as a line', () => {
   const grid = splitCells('Description\tQty\tUnit\tFinal Price\nPower point\t3\tnos\t85');
   const g = guessColumns(grid);
-  assert.deepEqual(g, { columns: ['description', 'qty', 'unit', 'unitPrice'], hasHeader: true });
+  assert.deepEqual({ columns: g.columns, hasHeader: g.hasHeader }, { columns: ['description', 'qty', 'unit', 'unitPrice'], hasHeader: true });
   const rows = toRows(grid, g.columns, { hasHeader: g.hasHeader, service: 'ELE' });
   assert.deepEqual(plain(rows), [
     { kind: 'item', description: 'Power point', service: 'ELE', qty: '3', unit: 'nos', unitPrice: '85.00', include: true, problem: '' },
@@ -134,7 +134,7 @@ test('with fewer than three number columns and no headings, qty and price are le
     const { columns } = guessColumns(splitCells(text));
     assert.equal(columns[0], 'description');
     assert.ok(columns.slice(1).every(c => c === 'ignore'), text);
-    assert.match(mappingProblem(columns), /Unit price or Amount/);
+    assert.match(mappingProblem(columns), /Pick which prices/);
   }
 });
 
@@ -146,4 +146,87 @@ test('headings as written in real sheets; internal price columns are skipped', (
   assert.equal(row.unitPrice, '85.00');
   assert.equal(row.include, true);
   assert.deepEqual(guessColumns(splitCells('Description\tQty\tCost\tPrice\nX\t1\t5\t9')).columns, ['description', 'qty', 'ignore', 'unitPrice']);
+});
+
+// William's electrical sheet (528 Bukit Batok tab, 4 Dec 2026): Yeasin's price, the final
+// price and the list rate sit side by side, and Sheets copies the hidden ones too.
+const SHEET = [
+  ['JOB DESCRIPTION', 'Quantity', "Yeasin's unit cost", "Yeasin's amount", 'Unit Cost', 'Amount', 'Unit Cost', 'Amount'],
+  ['AREA OF WORKS : LIVING ROOM'],
+  [' To supply material and labour to install Downlight Point ', '7', '$35.00', '$245.00', '$28.00', '$196.00', '$28.00', ' $ 196.00 '],
+  [' To supply material and labour to install Ubiq Power Track Point ', '2', '$80.00', '$160.00', 'TBC', '$160.00', 'TBC', ' $ -   '],
+  [' To supply material and labour to install 16 Way DB Box ', '1', '$390.00', '$390.00', '$400.00', '$400.00', '$400.00', ' $ 400.00 '],
+  [' TOTAL FOR LIVING ROOM: ', '', '', ' $ 1,741.00 ', '', ' $ 1,644.00 ', '', ' $ 844.00 '],
+].map(r => r.join('\t')).join('\n');
+
+test('several price columns: none is picked silently; the person chooses, with an example', () => {
+  const grid = splitCells(SHEET.split('\n').slice(1).join('\n'));   // copied without the heading row
+  const g = guessColumns(grid);
+  assert.equal(g.hasHeader, false);
+  assert.deepEqual(g.pairs.filter(p => p.price % 2 === 0).map(p => [p.price, p.amount]), [[2, 3], [4, 5], [6, 7]]);
+  assert.match(g.pairs[0].example, /Downlight Point: 7 × \$35\.00 = \$245\.00/);
+  assert.match(mappingProblem(g.columns), /Pick which prices/);
+  assert.deepEqual(usePair(g.columns, g.pairs.find(p => p.price === 4)), ['description', 'qty', 'ignore', 'ignore', 'unitPrice', 'amount', 'ignore', 'ignore']);
+});
+
+test('the final price pair: a "TBC" price takes the billed amount beside it, as the sheet does', () => {
+  const grid = splitCells(SHEET.split('\n').slice(1).join('\n'));
+  const g = guessColumns(grid);
+  const rows = toRows(grid, usePair(g.columns, g.pairs.find(p => p.price === 4)));
+  assert.deepEqual(rows.map(r => [r.kind, r.qty, r.unitPrice, r.include]), [
+    ['title', '', '', true],
+    ['item', '7', '28.00', true],
+    ['item', '2', '80.00', true],
+    ['item', '1', '400.00', true],
+    ['item', '1', '1644.00', false],
+  ]);
+});
+
+test('the list-rate pair: "TBC" with no amount is still flagged, never added at $0', () => {
+  const grid = splitCells(SHEET.split('\n').slice(1).join('\n'));
+  const g = guessColumns(grid);
+  const [, , ubiq] = toRows(grid, usePair(g.columns, g.pairs.find(p => p.price === 6)));
+  assert.match(ubiq.problem, /TBC/);
+  assert.equal(ubiq.include, false);
+});
+
+test('with the heading row: Yeasin\'s columns are skipped, the two "Unit Cost / Amount" pairs are offered', () => {
+  const g = guessColumns(splitCells(SHEET));
+  assert.equal(g.hasHeader, true);
+  assert.deepEqual(g.pairs.map(p => [p.price, p.amount]), [[4, 5], [6, 7]]);
+  assert.match(g.pairs[0].label, /“Unit Cost” \/ “Amount” \(columns 5–6\)/);
+});
+
+// Review cases: none may put a wrong price on the quote without a word
+
+test('one checking pair is not picked when another price column could be the real one', () => {
+  const grid = splitCells('Wall hacking\t2\t50\t100\t80\t150\nTiling floor\t10\t5\t50\t9\t85');
+  const g = guessColumns(grid);
+  const rows = toRows(grid, g.columns);
+  assert.ok(rows.every(r => r.unitPrice !== '50.00' && r.unitPrice !== '5.00' || !r.include));
+});
+
+test('a stray pair across two sets (Yeasin amount × final price) is never picked alone', () => {
+  const grid = splitCells('Wall\t2\tTBC\t50\t100\t200');
+  const g = guessColumns(grid);
+  assert.equal(g.pairs.length, 2);   // asked, not picked
+  assert.deepEqual(toRows(grid, g.columns), []);
+});
+
+test('the TBC fallback is only for placeholders, not any text in the price column', () => {
+  const [row] = toRows([['Socket', '2', 'nos', '100']], ['description', 'qty', 'unitPrice', 'amount']);
+  assert.match(row.problem, /not a number/);
+});
+
+test('headings that name one price and one amount are kept, even with other number columns', () => {
+  const g = guessColumns(splitCells('Description\tQty\t\t\tFinal Unit Price\tFinal Amount\nWall\t2\t50\t100\t80\t160'));
+  assert.deepEqual(g.columns, ['description', 'qty', 'ignore', 'ignore', 'unitPrice', 'amount']);
+});
+
+test('the TBC fallback needs a proven pair: a wrong amount column, or an all-TBC price column, is flagged', () => {
+  const cols = ['description', 'qty', 'unitPrice', 'amount'];
+  const wrongAmount = toRows([['A', '7', '28', '245'], ['B', '2', 'TBC', '160']], cols);   // amount is Yeasin's
+  assert.ok(wrongAmount.every(r => !r.include));
+  const allTbc = toRows([['A', '2', 'TBC', '160'], ['B', '1', 'TBC', '30']], cols);
+  assert.ok(allTbc.every(r => !r.include));
 });
