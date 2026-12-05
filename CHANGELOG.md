@@ -66,6 +66,7 @@ version and date and open a fresh one above.
 - The unused `Invoices`, `Payments`, `Payment allocations` and `Reports` tabs and their config keys, replaced by the quote tabs. Nothing read them.
 
 [Changed]
+- Quote lines take the quote's Trade instead of always General; a General line's service is set from its wording ("from the wording", never over a hand pick); a quote with no Trade whose lines mostly read as one trade offers a one-click "set the trade".
 - "Quoted before" suggestions follow the line's service: a Painting line is offered painting lines, never electrical ones (General lines are read by their wording), and repeated past prices are folded into "×N".
 - A quote is billed in full by default: the quote screen shows one "Bill in full" button and no payment plan; "+ Add deposit or stages" reveals the plan, and a plan with no shares can be removed again. New quotes start with the final payment alone; the Summary no longer lists blank $0 stages.
 - Variation orders now settle on the final payment invoice by default, one "Add:" or "Less:" line each after the balance line; an addition can still be billed early with "Bill now" and then stays off the final, an omission cannot be billed on its own, and a new omission is refused once the final invoice is issued.

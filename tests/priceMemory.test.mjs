@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildMemory, suggest, quoteHistory, tradeWords, lastFor, applyPick, priceCheck, words, monthLabel, IMPORTED_LABEL,
+  buildMemory, suggest, quoteHistory, tradeWords, guessService, lastFor, applyPick, priceCheck, words, monthLabel, IMPORTED_LABEL,
 } from '../lib/priceMemory.mjs';
 
 const row = (description, propertyType, unitPrice, quotedAt, extra = {}) => ({
@@ -138,4 +138,20 @@ test('history repeats are folded: same type, price, month and client shown once 
   const item = buildMemory([1, 2, 3].map(() => row('Fan point', 'HDB', 50, '2026-12-02', { client: 'Koel' }))
     .concat(row('Fan point', 'HDB', 45, '2026-10-02', { client: 'Koel' }))).items[0];
   assert.deepEqual(quoteHistory(item).map(q => [q.price, q.times]), [[50, 3], [45, 1]]);
+});
+
+test('a General line takes the trade its wording reads as; an exact past line keeps its saved trade', () => {
+  assert.equal(guessService(trades, 'To supply material and labour to install 13A power point at kitchen', serviceName), 'ELEC');
+  assert.equal(guessService(trades, 'Touch up paint for bedroom', serviceName), 'PAINT');
+  assert.equal(guessService(trades, 'To supply material and labour to lay floor tiles', serviceName), 'TILE');   // exact past line
+  assert.equal(guessService(trades, 'Site protection and cleaning', serviceName), '');   // reads as no trade: left as is
+  assert.equal(guessService(null, 'paint', serviceName), '');
+});
+
+test('picking a suggestion replaces a service only guessed from wording, never one picked by hand', () => {
+  const item = trades.items.find(i => /single/.test(i.key));   // ELEC
+  const guessed = applyPick({ service: 'PAINT', serviceGuessed: true, unitPrice: '' }, item, 'HDB', { serviceName }).change;
+  assert.equal(guessed.service, 'ELEC');
+  assert.equal(guessed.serviceGuessed, false);
+  assert.equal(applyPick({ service: 'PAINT', unitPrice: '' }, item, 'HDB', { serviceName }).change.service, undefined);
 });

@@ -29,7 +29,7 @@ import { can, PERMISSIONS } from '@/lib/roles.mjs';
 import { quoteTotals } from '@/lib/quoteMaths.mjs';
 import { attemptInFlight } from '@/lib/clientAcceptance.mjs';
 import { blankItem, fromServerLines, toSavePayload, snapshot } from '@/lib/quoteEditor.mjs';
-import { buildMemory } from '@/lib/priceMemory.mjs';
+import { buildMemory, guessService, generalTest } from '@/lib/priceMemory.mjs';
 import { quoteLabel } from '@/lib/quoteGroups.mjs';
 import { button, card, color, font, radius, space } from '@/lib/theme';
 
@@ -66,10 +66,12 @@ export default function QuoteScreen({ code, voId, quoteId, parentId }) {
   // Back to the view that links here: the Summary for admins, Billing for the office role
   const backHref = user && !can(user.role, PERMISSIONS.SUMMARY) ? `${projectHref}/billing` : projectHref;
 
+  // New and pasted lines take the quote's trade; with no trade, General
   const defaultService = useMemo(() => {
     const cats = data?.categories || [];
+    if (qTrade && cats.some(c => c.code === qTrade && c.active)) return qTrade;
     return cats.find(c => c.code === 'GENL' && c.active)?.code || cats.find(c => c.active)?.code || '';
-  }, [data]);
+  }, [data, qTrade]);
 
   // Built once per load. The quote's own saved lines are left out, so it never suggests or
   // price-checks against itself.
@@ -77,6 +79,24 @@ export default function QuoteScreen({ code, voId, quoteId, parentId }) {
     () => (data ? buildMemory(data.priceHistory || [], { excludeQuoteId: data.quote?.id }) : null),
     [data]
   );
+
+  // A quote with no trade whose lines mostly read as one trade: offer to set it, so its
+  // costs (tagged by trade) land on it and new lines default to it
+  const tradeHint = useMemo(() => {
+    if (isVo || qTrade || !data || !memory) return '';
+    const cats = data.categories || [];
+    const name = c => cats.find(x => x.code === c)?.name || c;
+    const general = generalTest(name);
+    const items = rows.filter(r => r.kind === 'item' && r.description.trim());
+    if (items.length < 3) return '';
+    const count = new Map();
+    for (const r of items) {
+      const t = general(r.service) ? guessService(memory, r.description, name) : r.service;
+      if (t) count.set(t, (count.get(t) || 0) + 1);
+    }
+    const [top, n] = [...count].sort((a, b) => b[1] - a[1])[0] || [];
+    return top && n / items.length >= 0.7 && cats.some(c => c.code === top && c.active) ? top : '';
+  }, [isVo, qTrade, data, memory, rows]);
 
   const current = useCallback(
     () => snapshot(rows, { u: showUnit, d: discount.on ? [discount.mode, discount.value] : null, t: propertyType, s: stageShape(stages), v: [voTitle, voReason], n: [qTitle, qTrade] }),
@@ -321,6 +341,20 @@ export default function QuoteScreen({ code, voId, quoteId, parentId }) {
                   ))}
                 </select>
               </label>
+              {tradeHint && (
+                <button type="button" disabled={saving} onClick={() => {
+                  // Set the trade, and give the General lines that read as it the same service
+                  const cats = data.categories || [];
+                  const name = c => cats.find(x => x.code === c)?.name || c;
+                  const general = generalTest(name);
+                  setQTrade(tradeHint);
+                  setRows(rows.map(r => (r.kind === 'item' && general(r.service) && !r.serviceByHand
+                    && guessService(memory, r.description, name) === tradeHint ? { ...r, service: tradeHint, serviceGuessed: true } : r)));
+                }}
+                  style={{ height: 40, padding: '0 12px', fontSize: font.size.xs, fontWeight: 600, fontFamily: font.stack, color: color.accent, background: color.accentLight, border: `1px solid ${color.accentLight}`, borderRadius: radius.sm, cursor: 'pointer' }}>
+                  Most lines are {(data.categories || []).find(c => c.code === tradeHint)?.name}: set the trade
+                </button>
+              )}
             </div>
           )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: `${space.md}px ${space.xxl}px`, alignItems: 'flex-end', justifyContent: 'space-between' }}>
