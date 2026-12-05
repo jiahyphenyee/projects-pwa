@@ -4,6 +4,7 @@ Every pull request William (or Claude on his behalf) opens, newest first. Jia Ye
 
 | Date | Branch | What | Status |
 |---|---|---|---|
+| 2026-12-05 | william/suggest-by-service | "Quoted before" suggestions follow the line's service; repeated past prices folded | Merged |
 | 2026-12-04 | william/paste-price-columns | Paste from Excel: ask which set of prices when a paste has several (hidden columns too); TBC takes the billed amount | Merged |
 | 2026-12-02 | william/insights-3 | Insights 3/3: confirmed work ahead and variation orders billed vs unbilled, read-only (on top of insights-2) | Open for review |
 | 2026-12-02 | william/insights-2 | Insights 2/3: money owed by age and quote win rate, read-only (on top of insights-1) | Open for review |
