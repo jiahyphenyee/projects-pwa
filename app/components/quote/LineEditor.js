@@ -9,7 +9,7 @@ import {
   insertItem, insertTitle, duplicateRow, moveRow, removeRow, updateRow, lineNumbers, acceptDecimal, formatPrice,
 } from '@/lib/quoteEditor.mjs';
 import { lineAmount, sectionSubtotals } from '@/lib/quoteMaths.mjs';
-import { suggest, quoteHistory, lastFor, applyPick, priceCheck, monthLabel, IMPORTED_LABEL } from '@/lib/priceMemory.mjs';
+import { suggest, guessService, generalTest, quoteHistory, lastFor, applyPick, priceCheck, monthLabel, IMPORTED_LABEL } from '@/lib/priceMemory.mjs';
 import { formatAmount } from '@/app/components/TotalsCard';
 import PasteLines from '@/app/components/quote/PasteLines';
 import { color, font, radius, space } from '@/lib/theme';
@@ -182,10 +182,24 @@ export default function LineEditor({
                     inputRef={ref} value={row.description} disabled={disabled}
                     label={`Description, line ${numbers.get(row.key)}`}
                     onChange={description => set({ description })} onKeyDown={onKeyDown}
+                    onCommit={() => {
+                      // A General line (or one only guessed before) takes the trade its wording reads
+                      // as. Never a service picked by hand. (Suggestion buttons keep focus in this box,
+                      // so picking one does not run this first.)
+                      if (row.serviceByHand || !(row.serviceGuessed || generalTest(serviceName)(row.service))) return;
+                      const guess = guessService(memory, row.description, serviceName);
+                      if (guess && activeCategories.some(c => c.code === guess)) {
+                        if (guess !== row.service || !row.serviceGuessed) set({ service: guess, serviceGuessed: true });
+                      } else if (row.serviceGuessed) {
+                        set({ service: defaultService, serviceGuessed: false });   // the wording no longer reads as that trade
+                      }
+                    }}
                   />
+                  <div style={{ display: 'grid', gap: 2 }}>
                   <select
                     value={row.service} disabled={disabled} aria-label="Service"
-                    onChange={e => set({ service: e.target.value })} style={select}
+                    title={row.serviceGuessed ? 'Set from the wording of the line. Change it if it is wrong.' : undefined}
+                    onChange={e => set({ service: e.target.value, serviceByHand: true, serviceGuessed: false })} style={select}
                   >
                     <option value="">No service</option>
                     {activeCategories.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
@@ -195,6 +209,10 @@ export default function LineEditor({
                       </option>
                     )}
                   </select>
+                  {row.serviceGuessed && (
+                    <span style={{ fontSize: 10, color: color.muted, paddingLeft: 2 }}>from the wording</span>
+                  )}
+                  </div>
                   <input
                     value={row.qty} disabled={disabled} inputMode="decimal" aria-label="Quantity"
                     onChange={e => set({ qty: acceptDecimal(e.target.value, row.qty, 2, sign) })}
@@ -259,8 +277,17 @@ export default function LineEditor({
           <button type="button" className="qe-btn" disabled={disabled}
             style={{ ...textButton, height: 40, padding: '0 14px', borderStyle: 'dashed', borderColor: color.subtle, background: '#F3F5F6' }}
             onClick={() => apply(insertTitle(rows, rows.length))}>+ Add title at the end</button>
-          <PasteLines rows={rows} onAdd={onChange} onShowUnit={onShowUnit} service={defaultService}
-            allowNegative={allowNegative} disabled={disabled} />
+          <PasteLines rows={rows} onShowUnit={onShowUnit} service={defaultService}
+            allowNegative={allowNegative} disabled={disabled}
+            onAdd={next => {
+              // Pasted lines on a General quote take the trade their wording reads as
+              const general = generalTest(serviceName);
+              onChange(next.map(r => {
+                if (r.kind !== 'item' || r.id || !general(r.service) || rows.includes(r)) return r;
+                const guess = guessService(memory, r.description, serviceName);
+                return guess && activeCategories.some(c => c.code === guess) ? { ...r, service: guess, serviceGuessed: true } : r;
+              }));
+            }} />
           <span style={{ fontSize: font.size.xs, color: color.muted }}>
             Enter adds a line directly below. Shift + Enter starts a new line inside a description.
           </span>
@@ -321,6 +348,7 @@ function SuggestionPanel({ hits, propertyType, serviceName, onPick, onDismiss })
         return (
           <button
             key={item.key} type="button" className="qe-btn" onClick={() => onPick(item)}
+            onMouseDown={e => e.preventDefault()}
             style={{
               display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 2fr) 150px', gap: space.lg,
               alignItems: 'center', width: '100%', textAlign: 'left', padding: `${space.sm}px ${space.md}px`,
@@ -352,7 +380,7 @@ function SuggestionPanel({ hits, propertyType, serviceName, onPick, onDismiss })
         );
       })}
       <button
-        type="button" className="qe-btn" onClick={onDismiss}
+        type="button" className="qe-btn" onClick={onDismiss} onMouseDown={e => e.preventDefault()}
         style={{
           display: 'block', width: '100%', textAlign: 'left', padding: `${space.sm}px ${space.md}px`,
           border: 'none', borderTop: `1px solid ${color.border}`, background: color.surface, borderRadius: 0,
@@ -367,8 +395,9 @@ function SuggestionPanel({ hits, propertyType, serviceName, onPick, onDismiss })
  * The description box: a textarea that grows with its text, so a long item reads in full
  * instead of scrolling inside a one-line field. Starts one line tall like the other cells.
  */
-function DescriptionBox({ inputRef, value, label, disabled, onChange, onKeyDown }) {
+function DescriptionBox({ inputRef, value, label, disabled, onChange, onKeyDown, onCommit }) {
   const el = useRef(null);
+  const atFocus = useRef(value);   // onCommit runs on leaving the box, only if the text changed
   const fit = () => {
     const t = el.current;
     if (!t) return;
@@ -390,6 +419,8 @@ function DescriptionBox({ inputRef, value, label, disabled, onChange, onKeyDown 
       ref={node => { el.current = node; inputRef(node); }}
       value={value} rows={1} disabled={disabled} aria-label={label} placeholder="Description"
       onChange={e => onChange(e.target.value)} onKeyDown={onKeyDown}
+      onFocus={() => { atFocus.current = value; }}
+      onBlur={e => { if (onCommit && e.target.value !== atFocus.current) onCommit(); }}
       style={{
         ...field, height: 38, padding: '9px 10px', lineHeight: 1.35, resize: 'none',
         overflow: 'hidden', display: 'block',
