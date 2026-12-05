@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildMemory, suggest, lastFor, applyPick, priceCheck, words, monthLabel, IMPORTED_LABEL,
+  buildMemory, suggest, quoteHistory, tradeWords, lastFor, applyPick, priceCheck, words, monthLabel, IMPORTED_LABEL,
 } from '../lib/priceMemory.mjs';
 
 const row = (description, propertyType, unitPrice, quotedAt, extra = {}) => ({
@@ -84,4 +84,58 @@ test('price check: blank, higher, lower, same, and no quote for this type', () =
 test('month labels', () => {
   assert.equal(monthLabel('2026-09-14'), 'Sep 2026');
   assert.equal(monthLabel(''), '');
+});
+
+// William, 5 Dec 2026: "if painting is selected then the suggestions should be more related to painting"
+const NAMES = { GENL: 'General', ELEC: 'Electrical', PAINT: 'Painting', TILE: 'Tiling' };
+const serviceName = c => NAMES[c] || c;
+const trades = buildMemory([
+  row('To supply material and labour to paint all internal walls', 'HDB', 1500, '2026-03-01', { service: 'PAINT' }),
+  row('To supply material and labour to touch up paint at kitchen', 'HDB', 200, '2026-04-01', { service: 'PAINT' }),
+  row('To supply material and labour to install 13A power point (single)', 'HDB', 50, '2026-10-01', { service: 'ELEC' }),
+  row('To supply material and labour to install 13A power point (double)', 'HDB', 60, '2026-10-01', { service: 'ELEC' }),
+  row('To supply material and labour to install ceiling fan', 'HDB', 55, '2026-10-01', { service: 'ELEC' }),
+  row('To supply material and labour to lay floor tiles', 'HDB', 8, '2026-11-01', { service: 'TILE' }),
+  // Saved as General: read by their words
+  row('To supply material and labour to install 2x13A Power Point', 'HDB', 60, '2026-12-01', { service: 'GENL' }),
+  row('To supply material and labour to paint main door', 'HDB', 180, '2026-09-01', { service: 'GENL' }),
+  row('To supply material and labour for site protection', 'HDB', 120, '2026-08-01', { service: 'GENL' }),
+]);
+const opts = service => ({ service, serviceName });
+
+test('trade words are learned from saved lines; shared words like "ceiling" belong to no one', () => {
+  const owner = tradeWords(trades, c => !c || c === 'GENL');
+  assert.equal(owner.get('paint'), 'PAINT');
+  assert.equal(owner.get('power'), 'ELEC');
+  assert.equal(owner.get('supply'), undefined);
+});
+
+test('on a Painting line: painting lines first, then neutral ones; electrical lines never', () => {
+  const hits = suggest(trades, 'supply material and labour', 'HDB', 10, opts('PAINT')).map(h => h.description);
+  assert.deepEqual(hits.slice(0, 3).map(d => /paint/.test(d)), [true, true, true]);
+  assert.ok(hits.includes('To supply material and labour for site protection'));
+  assert.ok(!hits.some(d => /13A|ceiling fan|tiles/i.test(d)));
+});
+
+test('on an Electrical line, electrical lines saved as General still show', () => {
+  const hits = suggest(trades, 'power point', 'HDB', 10, opts('ELEC')).map(h => h.description);
+  assert.ok(hits.includes('To supply material and labour to install 2x13A Power Point'));
+});
+
+test('a General line, or no trade, sees every trade as before', () => {
+  assert.equal(suggest(trades, 'supply material and labour', 'HDB', 20, opts('GENL')).length, 9);
+  assert.equal(suggest(trades, 'supply material and labour', 'HDB', 20).length, 9);
+});
+
+test('picking a suggestion keeps the row\'s trade; a General row takes the item\'s', () => {
+  const item = trades.items.find(i => /main door/.test(i.key));
+  assert.equal(applyPick({ service: 'PAINT', unitPrice: '' }, item, 'HDB', { serviceName }).change.service, undefined);
+  const elec = trades.items.find(i => /single/.test(i.key));
+  assert.equal(applyPick({ service: 'GENL', unitPrice: '' }, elec, 'HDB', { serviceName }).change.service, 'ELEC');
+});
+
+test('history repeats are folded: same type, price, month and client shown once with a count', () => {
+  const item = buildMemory([1, 2, 3].map(() => row('Fan point', 'HDB', 50, '2026-12-02', { client: 'Koel' }))
+    .concat(row('Fan point', 'HDB', 45, '2026-10-02', { client: 'Koel' }))).items[0];
+  assert.deepEqual(quoteHistory(item).map(q => [q.price, q.times]), [[50, 3], [45, 1]]);
 });

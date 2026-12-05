@@ -9,7 +9,7 @@ import {
   insertItem, insertTitle, duplicateRow, moveRow, removeRow, updateRow, lineNumbers, acceptDecimal, formatPrice,
 } from '@/lib/quoteEditor.mjs';
 import { lineAmount, sectionSubtotals } from '@/lib/quoteMaths.mjs';
-import { suggest, lastFor, applyPick, priceCheck, monthLabel, IMPORTED_LABEL } from '@/lib/priceMemory.mjs';
+import { suggest, quoteHistory, lastFor, applyPick, priceCheck, monthLabel, IMPORTED_LABEL } from '@/lib/priceMemory.mjs';
 import { formatAmount } from '@/app/components/TotalsCard';
 import PasteLines from '@/app/components/quote/PasteLines';
 import { color, font, radius, space } from '@/lib/theme';
@@ -145,7 +145,7 @@ export default function LineEditor({
 
           const check = !isTitle && memory ? priceCheck(memory, row.description, row.unitPrice, propertyType) : null;
           const hits = !isTitle && memory && focused === row.key && row.description !== row.suggestDone
-            ? suggest(memory, row.description, propertyType)
+            ? suggest(memory, row.description, propertyType, 4, { service: row.service, serviceName })
             : [];
           const onFocus = () => setFocused(row.key);
 
@@ -238,7 +238,7 @@ export default function LineEditor({
               <SuggestionPanel
                 hits={hits} propertyType={propertyType} serviceName={serviceName}
                 onPick={item => {
-                  const { change, showUnit: wantUnit } = applyPick(row, item, propertyType);
+                  const { change, showUnit: wantUnit } = applyPick(row, item, propertyType, { serviceName });
                   onChange(updateRow(rows, row.key, change));
                   if (wantUnit && !showUnit) onShowUnit?.(true);
                 }}
@@ -315,8 +315,9 @@ function SuggestionPanel({ hits, propertyType, serviceName, onPick, onDismiss })
       </div>
       {hits.map(item => {
         const last = lastFor(item, propertyType);
-        const shown = [...item.quotes].reverse().slice(0, 6);
-        const more = item.quotes.length - shown.length;
+        const history = quoteHistory(item);
+        const shown = history.slice(0, 4);
+        const more = history.slice(4).reduce((n, q) => n + q.times, 0);
         return (
           <button
             key={item.key} type="button" className="qe-btn" onClick={() => onPick(item)}
@@ -338,7 +339,7 @@ function SuggestionPanel({ hits, propertyType, serviceName, onPick, onDismiss })
               </span>
             </span>
             <span style={{ minWidth: 0, fontSize: font.size.xs, color: color.muted, lineHeight: 1.5 }}>
-              {shown.map(q => `${q.propertyType || IMPORTED_LABEL} ${money(q.price)} (${monthLabel(q.date)}${q.client ? `, ${q.client}` : ''})`).join('  ·  ')}
+              {shown.map(q => `${q.propertyType || IMPORTED_LABEL} ${money(q.price)} (${monthLabel(q.date)}${q.client ? `, ${q.client}` : ''})${q.times > 1 ? ` ×${q.times}` : ''}`).join('  ·  ')}
               {more > 0 && `  ·  +${more} earlier`}
             </span>
             <span style={{ textAlign: 'right' }}>
