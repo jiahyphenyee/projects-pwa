@@ -66,6 +66,7 @@ version and date and open a fresh one above.
 - The unused `Invoices`, `Payments`, `Payment allocations` and `Reports` tabs and their config keys, replaced by the quote tabs. Nothing read them.
 
 [Changed]
+- Past jobs are invoiced on the day the client accepted: a quote or VO accepted before the current month gets that Xero invoice date (due date still counts from today); current jobs and progress claims are dated the billing day.
 - Quote lines take the quote's Trade instead of always General; a General line's service is set from its wording ("from the wording", never over a hand pick); a quote with no Trade whose lines mostly read as one trade offers a one-click "set the trade".
 - "Quoted before" suggestions follow the line's service: a Painting line is offered painting lines, never electrical ones (General lines are read by their wording), and repeated past prices are folded into "×N".
 - A quote is billed in full by default: the quote screen shows one "Bill in full" button and no payment plan; "+ Add deposit or stages" reveals the plan, and a plan with no shares can be removed again. New quotes start with the final payment alone; the Summary no longer lists blank $0 stages.

@@ -46,7 +46,7 @@ export default function BillConfirm({ quoteId, stages, claim, title, onClose, on
         body: JSON.stringify({
           quoteId, stageIds: ids ? ids.split(',') : undefined, pin,
           ...(claim ? { pct: claim.pct, voIds: claim.voIds, claimId: claim.claimId } : {}),
-          expected: { amount: prep.preview.amount, quoteVersion: prep.preview.quoteVersion },
+          expected: { amount: prep.preview.amount, quoteVersion: prep.preview.quoteVersion, date: prep.preview.date },
         }),
       });
       const d = await res.json();
@@ -89,7 +89,9 @@ export default function BillConfirm({ quoteId, stages, claim, title, onClose, on
             <dt style={{ color: color.muted }}>Amount</dt><dd style={{ margin: 0, fontWeight: 700, fontSize: font.size.lg }}>${formatAmount(p.amount)} <span style={{ fontSize: font.size.xs, color: color.muted, fontWeight: 400 }}>No GST</span></dd>
             {!p.lines && <><dt style={{ color: color.muted }}>Line</dt><dd style={{ margin: 0 }}>{p.description || '—'}</dd></>}
             <dt style={{ color: color.muted }}>Reference</dt><dd style={{ margin: 0 }}>{p.reference}</dd>
-            <dt style={{ color: color.muted }}>Date / due</dt><dd style={{ margin: 0 }}>{formatIsoDate(p.date)} / {formatIsoDate(p.dueDate)}</dd>
+            <dt style={{ color: color.muted }}>Date / due</dt><dd style={{ margin: 0 }}>{formatIsoDate(p.date)} / {formatIsoDate(p.dueDate)}
+              {p.backdated && <span style={{ display: 'block', fontSize: font.size.xs, color: color.muted }}>Dated the day the client accepted (a past job). Due counts from today.</span>}
+            </dd>
             <dt style={{ color: color.muted }}>Status in Xero</dt><dd style={{ margin: 0 }}>Approved (on the client&apos;s statement straight away)</dd>
           </dl>
         )}
