@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clientAccepted, acceptanceBlocker, clientStatusChange } from '../lib/clientAcceptance.mjs';
-import { settlingBlocker, attemptInFlight } from '../lib/clientAcceptance.mjs';
+import { settlingBlocker, attemptInFlight, invoiceDates } from '../lib/clientAcceptance.mjs';
 
 test('only an accepted quote may be billed', () => {
   assert.equal(clientAccepted({ clientStatus: 'accepted' }), true);
@@ -58,4 +58,28 @@ test('attemptInFlight: a kept number with no invoice is a retry, never blocked',
   assert.equal(attemptInFlight({ xeroInvoiceNumber: 'INV-1', xeroInvoiceId: 'x', xeroSyncStatus: 'sending' }), false);
   assert.equal(attemptInFlight({ xeroInvoiceNumber: '', xeroSyncStatus: 'error' }), false);
   assert.equal(attemptInFlight({ xeroInvoiceNumber: 'INV-1', status: 'draft' }), false);
+});
+
+// William, 5 Dec 2026: a past job marked accepted on 5 May 2025 is invoiced on that date
+
+test('a past job (accepted before this month) is dated the day it was accepted; due counts from today', () => {
+  assert.deepEqual(invoiceDates({ clientStatus: 'accepted', clientAcceptedAt: '2025-05-05' }, '2026-12-05', 14),
+    { date: '2025-05-05', dueDate: '2026-12-19', backdated: true });
+});
+
+test('a current job (accepted this month) is dated the day it is billed', () => {
+  assert.deepEqual(invoiceDates({ clientStatus: 'accepted', clientAcceptedAt: '2026-12-01' }, '2026-12-05', 14),
+    { date: '2026-12-05', dueDate: '2026-12-19', backdated: false });
+});
+
+test('no accepted date, or not accepted, is dated today', () => {
+  assert.equal(invoiceDates({ clientStatus: 'sent', clientAcceptedAt: '2025-05-05' }, '2026-12-05').date, '2026-12-05');
+  assert.equal(invoiceDates({ clientStatus: 'accepted', clientAcceptedAt: '' }, '2026-12-05').date, '2026-12-05');
+  assert.equal(invoiceDates(null, '2026-12-05').date, '2026-12-05');
+});
+
+test('a final invoice settling VOs is dated when the last of them was agreed; a VO with no date stops backdating', () => {
+  const q = { clientStatus: 'accepted', clientAcceptedAt: '2025-05-05' };
+  assert.equal(invoiceDates(q, '2026-12-05', 14, [{ clientStatus: 'accepted', clientAcceptedAt: '2025-08-10' }]).date, '2025-08-10');
+  assert.equal(invoiceDates(q, '2026-12-05', 14, [{ clientStatus: 'accepted', clientAcceptedAt: '' }]).date, '2026-12-05');
 });
