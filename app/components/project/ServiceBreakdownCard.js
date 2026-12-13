@@ -10,7 +10,7 @@
 
 import Panel from '@/app/components/dashboard/Panel';
 import { scrollBox, table, th, td, firstCol, lastCol, rowRule, totalRule } from '@/app/components/dashboard/table';
-import { UNASSIGNED } from '@/lib/projectFigures.mjs';
+import { UNASSIGNED, TIMESHEET_LABOUR } from '@/lib/projectFigures.mjs';
 import { color, radius, space, tag as palette } from '@/lib/theme';
 import { money, percent } from './format';
 
@@ -76,7 +76,7 @@ export default function ServiceBreakdownCard({ breakdown, settings }) {
               {rows.map(row => (
                 <tr key={row.code || UNASSIGNED} style={rowRule}>
                   <td style={{ ...td, ...firstCol, fontWeight: 600, color: row.code ? color.text : color.muted }}>
-                    {row.code || 'No service'}
+                    {row.code === TIMESHEET_LABOUR ? 'Timesheets' : row.code || 'No service'}
                   </td>
                   {columns.map((c, i) => (
                     <td key={c.key} style={{

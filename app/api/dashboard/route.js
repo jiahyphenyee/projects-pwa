@@ -2,7 +2,10 @@
 // the Xero invoices matched to the project, and the thresholds behind the status flag.
 //
 //   GET /api/dashboard?project=PRJ-090
-//     → { quote, invoices, settings, fetchedAt }
+//     → { quote, invoices, labour, settings, fetchedAt }
+//
+// `labour` is the job's timesheet labour from the bot's feed sheet (lib/labourFeed.js),
+// or { error } when that sheet cannot be read.
 //
 // Costs are deliberately not here: they stay on /api/costs, so Xero being slow or down
 // can never stop a project's costs from loading. For the same reason each part settles
@@ -15,6 +18,7 @@
 import { getConfig, sharedReads } from '@/lib/sheets';
 import { projectQuoteFigures } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
+import { projectJobLabour } from '@/lib/labourFeed';
 import { DASHBOARD_SETTINGS, readSettings, invoicesForProject } from '@/lib/projectFigures.mjs';
 
 async function projectInvoices(projectCode) {
@@ -41,15 +45,17 @@ export const GET = sharedReads(async (req) => {
   const projectCode = new URL(req.url).searchParams.get('project') || '';
   if (!projectCode) return Response.json({ error: 'project is required' }, { status: 400 });
 
-  const [quote, invoices, config] = await Promise.allSettled([
+  const [quote, invoices, config, labour] = await Promise.allSettled([
     projectQuoteFigures(projectCode),
     projectInvoices(projectCode),
     settings(),
+    projectJobLabour(projectCode),   // never throws: { error } when the feed is unreadable
   ]);
 
   return Response.json({
     quote:    settled(quote, 'the quote'),
     invoices: settled(invoices, 'Xero invoices'),
+    labour:   settled(labour, 'timesheet labour'),
     // Settings never fail the screen: the defaults are the spec's own numbers
     settings: config.status === 'fulfilled' ? config.value : readSettings(),
     fetchedAt: Date.now(),

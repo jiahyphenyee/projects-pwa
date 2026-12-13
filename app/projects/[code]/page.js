@@ -22,6 +22,7 @@ import LatestCostsPanel from '@/app/components/project/LatestCostsPanel';
 import QuoteBillingCard from '@/app/components/quote/QuoteBillingCard';
 import QuoteCostingCard from '@/app/components/project/QuoteCostingCard';
 import XeroQuotesCard from '@/app/components/project/XeroQuotesCard';
+import JobLabourCard from '@/app/components/project/JobLabourCard';
 import { useProjects } from '@/lib/useProjects';
 import { useProjectCosts } from '@/lib/useProjectCosts';
 import { useProjectDashboard } from '@/lib/useProjectDashboard';
@@ -30,7 +31,7 @@ import { recordRecent } from '@/lib/recents';
 import { GENERAL_PROJECT_CODE } from '@/lib/constants';
 import { PERMISSIONS } from '@/lib/roles.mjs';
 import { describeAge } from '@/lib/localCache';
-import { costSplit, serviceBreakdown, projectFigures, possibleDuplicates } from '@/lib/projectFigures.mjs';
+import { costSplit, serviceBreakdown, projectFigures, possibleDuplicates, timesheetLine } from '@/lib/projectFigures.mjs';
 import { quoteTable } from '@/lib/quoteCosting.mjs';
 import { todaySingapore } from '@/lib/dates';
 import { card, color, font, radius, space } from '@/lib/theme';
@@ -67,11 +68,19 @@ export default function ProjectSummaryPage({ params }) {
   const { lines, loading, error, stale } = useProjectCosts(code);
   const dash = useProjectDashboard(code, showSummary);
 
-  const split      = useMemo(() => costSplit(lines), [lines]);
+  // Timesheet labour joins Own labour, so cost, profit, margin and the flag include it.
+  // Unreadable → left out, and the split and labour panels say so. The cost list, the
+  // duplicates check and the per-quote table stay on the two ledgers.
+  const labour = dash.labour;
+  const costLines = useMemo(
+    () => (labour?.cost && !labour.error ? [...lines, timesheetLine(labour.cost)] : lines),
+    [lines, labour]
+  );
+  const split      = useMemo(() => costSplit(costLines), [costLines]);
   const duplicates = useMemo(() => possibleDuplicates(lines), [lines]);
   const breakdown  = useMemo(
-    () => serviceBreakdown(lines, dash.quote?.hasQuote ? dash.quote.byService : null),
-    [lines, dash.quote]
+    () => serviceBreakdown(costLines, dash.quote?.hasQuote ? dash.quote.byService : null),
+    [costLines, dash.quote]
   );
   // Per quote: needs the billing summary's quotes; invoices join in once Xero has answered
   const quotes = dash.billing?.quotes;
@@ -131,7 +140,9 @@ export default function ProjectSummaryPage({ params }) {
             invoicesError={dash.invoices?.error || null}
           />
 
-          <CostSplitPanel split={split} />
+          <CostSplitPanel split={split} labourUnavailable={!!labour?.error} />
+
+          <JobLabourCard labour={labour} />
 
           {!loading && byQuote && <QuoteCostingCard table={byQuote} code={project.code} />}
 
