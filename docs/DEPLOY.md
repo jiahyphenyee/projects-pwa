@@ -35,6 +35,16 @@ app's own Xero app registration, not the expense app's:
 | `XERO_TENANT_ID` | Heng Fa's organisation id; the same value the expense app uses |
 | `XERO_DRY_RUN` | `true` until William is ready. **Only the exact value `false` sends anything to Xero**; unset or any other value is a dry run |
 
+**Timesheet labour (optional, added 2026-12-13).** The Summary and Overview read each job's
+own-worker labour from the private feed sheet the WhatsApp bot writes, read-only:
+
+| Key | Notes |
+|---|---|
+| `LABOUR_FEED_SHEET_ID` | Optional. Unset uses the live feed (*HFC Job labour (Projects app feed)*); an empty value switches it off. The service account in `GOOGLE_CLIENT_EMAIL` must have reader access to that sheet |
+
+If the feed cannot be read, the screens say "Timesheet labour unavailable" and leave it
+out of every figure; nothing else fails.
+
 The Xero tokens are not env vars: they live in System config (`XERO_PROJECTS_*`) and the
 app refreshes them itself. If they ever stop working, re-run `node scripts/xero-auth.mjs`
 locally (see the script's header).

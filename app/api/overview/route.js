@@ -18,6 +18,7 @@ import { listCosts } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
 import { allProjectQuoteFigures } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
+import { jobLabourCosts } from '@/lib/labourFeed';
 import { todaySingapore } from '@/lib/dates';
 import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
@@ -64,7 +65,7 @@ function docsByProject({ docs, projects, links, billed }) {
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
 export const GET = sharedReads(async () => {
   try {
-    const [projects, costs, receipted, quotes, config, matching] = await Promise.all([
+    const [projects, costs, receipted, quotes, config, matching, labour] = await Promise.all([
       readProjects(),
       listCosts(),
       listReceiptedExpenses(),
@@ -77,16 +78,18 @@ export const GET = sharedReads(async () => {
         console.error('Overview Xero error:', err.message);
         return { ok: false, error: 'Could not load Xero invoices' };
       }),
+      jobLabourCosts(),   // null when the feed is unreadable: costs then leave it out
     ]);
 
     const invoiceDocs = matching.ok ? docsByProject(matching) : null;
     const { rows, totals } = overviewRows({
-      projects, costs, receipted, quotes, invoiceDocs, today: todaySingapore(), settings: config,
+      projects, costs, receipted, quotes, invoiceDocs, labour, today: todaySingapore(), settings: config,
     });
 
     return Response.json({
       rows, totals, settings: config,
       xero: matching.ok ? { fetchedAt: matching.xeroFetchedAt } : { error: matching.error },
+      timesheetLabour: labour ? 'included' : 'unavailable',
       fetchedAt: Date.now(),
     });
   } catch (err) {

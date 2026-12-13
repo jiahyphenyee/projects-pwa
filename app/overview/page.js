@@ -83,6 +83,9 @@ export default function OverviewPage() {
           {error && <p style={banner('danger')}>{error}</p>}
           {staleAt && !error && <p style={banner()}>Showing figures saved {staleAt}. Refreshing…</p>}
           {data?.xero?.error && <p style={banner('danger')}>{data.xero.error} — invoiced and outstanding are blank.</p>}
+          {data?.timesheetLabour === 'unavailable' && (
+            <p style={banner()}>Timesheet labour unavailable — costs, profit and margin leave it out.</p>
+          )}
 
           <TileGrid>
             <StatTile label="Ongoing projects" value={totals ? String(totals.ongoingCount) : '…'}

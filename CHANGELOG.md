@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- Summary: an "Own labour (timesheets)" panel with the job's own workers by trade and by worker (days, OT hours, cost; unfinished costings marked Estimate), from the bot's job-labour feed sheet, read-only; that labour now counts in Own labour, so cost, profit, margin and the On track / Watch / Over flag include it on the Summary and the Overview ("Timesheet labour unavailable" and left out when the feed can't be read).
 - Insights screen: confirmed work ahead (agreed, not yet invoiced, in $ and weeks of recent invoicing) and agreed variation orders billed against not yet billed, with the jobs holding unbilled ones.
 - Insights screen: money owed by age (0–30, 31–60, over 60 days) and the quote win rate over the last 90 days, by count and by value, with open quotes counted apart.
 - Insights screen (admins, from Home): margin by service and by property type across completed jobs, with below-target services marked; read-only.

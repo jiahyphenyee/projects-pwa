@@ -15,11 +15,13 @@ const BUCKET_COLOR = {
   transport: palette.transport.fg,
 };
 
-export default function CostSplitPanel({ split }) {
+/** `labourUnavailable`: the timesheet feed could not be read, so Own labour leaves it out. */
+export default function CostSplitPanel({ split, labourUnavailable = false }) {
   return (
     <Panel
       title="Where the cost went"
-      subtitle={`Receipted (in Xero) ${money(split.receipted)} · Non-receipted ${money(split.nonReceipted)}`}
+      subtitle={`Receipted (in Xero) ${money(split.receipted)} · Non-receipted ${money(split.nonReceipted)}`
+        + (split.timesheet ? ` · Timesheets ${money(split.timesheet)}` : '')}
     >
       {!split.total ? (
         <p style={{ margin: 0, fontSize: font.size.sm, color: color.muted }}>No costs recorded yet.</p>
@@ -45,7 +47,9 @@ export default function CostSplitPanel({ split }) {
                 }} />
                 <span>
                   {b.label} {money(b.amount)} · {percent(b.share)}
-                  {b.key === 'ownLabour' && <span style={{ color: color.subtle }}> (labour log not live)</span>}
+                  {b.key === 'ownLabour' && labourUnavailable && (
+                    <span style={{ color: color.subtle }}> (timesheets left out)</span>
+                  )}
                 </span>
               </div>
             ))}
