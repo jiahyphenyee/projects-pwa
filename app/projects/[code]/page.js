@@ -142,7 +142,7 @@ export default function ProjectSummaryPage({ params }) {
 
           <CostSplitPanel split={split} labourUnavailable={!!labour?.error} />
 
-          <JobLabourCard labour={labour} />
+          <JobLabourCard labour={labour} budget={dash.budget} settings={dash.settings} code={project.code} />
 
           {!loading && byQuote && <QuoteCostingCard table={byQuote} code={project.code} />}
 
