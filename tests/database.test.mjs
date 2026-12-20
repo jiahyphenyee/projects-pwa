@@ -142,6 +142,24 @@ test('PINs: from the 5th wrong PIN in a row that user waits 1, 2, 4 … minutes,
   assert.deepEqual({ ...ann }, { failed_attempts: 0, locked_until: null });
 });
 
+test('PINs: 20 wrong PINs at once count no more than the 5 that lock the user', { skip }, async () => {
+  await testDb.sql`update ops.users set failed_attempts = 0, locked_until = null`;
+  const results = await Promise.all(Array.from({ length: 20 }, () => db.verifyPin('Ann', '0000')));
+  assert.ok(results.every(r => r === null));
+  const [ann] = await testDb.sql`select failed_attempts, locked_until > now() as locked from ops.users where name = 'Ann'`;
+  assert.deepEqual({ ...ann }, { failed_attempts: 5, locked: true });
+  assert.equal(await db.verifyPin('Ann', '1234'), null);
+  await testDb.sql`update ops.users set failed_attempts = 0, locked_until = null`;
+});
+
+test('PINs: an unknown name costs the same one scrypt as a known one', { skip }, async () => {
+  const time = async name => { const t = performance.now(); await db.verifyPin(name, '0000'); return performance.now() - t; };
+  await time('Nobody');   // warm up
+  const known = await time('Bob'), unknown = await time('Nobody');
+  assert.ok(unknown > known / 3, `unknown ${unknown.toFixed(1)} ms vs known ${known.toFixed(1)} ms`);
+  await testDb.sql`update ops.users set failed_attempts = 0, locked_until = null`;
+});
+
 test('Xero tokens: the auth script adds an app\'s row the first time and replaces it after', { skip }, async () => {
   const expiry = Date.parse('2026-12-20T10:00:00Z');
   await db.writeXeroTokens('dashboard', { accessToken: 'a1', refreshToken: 'r1', expiry });
