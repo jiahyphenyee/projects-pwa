@@ -231,10 +231,11 @@ test('quote win rate: answers worth $0 give a count rate but no value rate', () 
 
 test('lib/quotes.js: listAllQuotes is only a new name for the existing quotes read', () => {
   // lib/quotes.js imports through `@/`, which node --test cannot load, so check the source:
-  // the new export is an alias, and readQuotes itself is the function every caller already uses.
+  // the new export is an alias, and readQuotes itself is the reader every caller already uses
+  // (the Quotes tab, or ops.quotes on the database).
   const src = readFileSync(new URL('../lib/quotes.js', import.meta.url), 'utf8');
   assert.match(src, /^export \{ readQuotes as listAllQuotes \};$/m);
-  assert.match(src, /^async function readQuotes\(\) \{\n  const tab = await quotesTab\(\);\n  return \(await readTab\(tab, `A:\$\{QLAST\}`, QUOTE_ID, \{ raw: true \}\)\)\.map\(toQuote\);\n\}$/m);
+  assert.match(src, /^const readQuotes += db\.fromDatabase \? db\.listQuotes +: sheetRows\(quotesTab, QLAST, QUOTE_ID, toQuote\);$/m);
 });
 
 // ── Confirmed work ahead ─────────────────────────────────────────────────────────────
