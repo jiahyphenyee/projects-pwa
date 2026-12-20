@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- Sign-in asks for your name and PIN, and remembers the name on the phone ("Ann, not you?"); 6-digit PINs work alongside today's 4-digit ones. On the database, 5 wrong PINs in a row make that person wait a minute, then 2, 4 … up to an hour.
 - The app can run on the new operations database instead of the workbook (`DATA_SOURCE=database`) with the same screens and rules, and `MAINTENANCE=1` pauses every save and bill ("Paused for an upgrade, back soon") while the data moves.
 - Insights screen: confirmed work ahead (agreed, not yet invoiced, in $ and weeks of recent invoicing) and agreed variation orders billed against not yet billed, with the jobs holding unbilled ones.
 - Insights screen: money owed by age (0–30, 31–60, over 60 days) and the quote win rate over the last 90 days, by count and by value, with open quotes counted apart.
@@ -67,6 +68,7 @@ version and date and open a fresh one above.
 - The unused `Invoices`, `Payments`, `Payment allocations` and `Reports` tabs and their config keys, replaced by the quote tabs. Nothing read them.
 
 [Changed]
+- Quantities and stage and claim percentages are kept to 4 decimals when saved, as the database holds them, so both sources read back the same.
 - Past jobs are invoiced on the day the client accepted: a quote or VO accepted before the current month gets that Xero invoice date (due date still counts from today); current jobs and progress claims are dated the billing day.
 - Quote lines take the quote's Trade instead of always General; a General line's service is set from its wording ("from the wording", never over a hand pick); a quote with no Trade whose lines mostly read as one trade offers a one-click "set the trade".
 - "Quoted before" suggestions follow the line's service: a Painting line is offered painting lines, never electrical ones (General lines are read by their wording), and repeated past prices are folded into "×N".
@@ -95,6 +97,8 @@ version and date and open a fresh one above.
 - Only `admin`, `boss_man` and `office` PINs can sign in; any other role is refused at login, and billing re-checks the PIN's role on the server.
 
 [Fixed]
+- A new project with no start date gets today's Singapore date; before 8 am it took yesterday's (UTC).
+- While `MAINTENANCE=1`, no Xero token is refreshed (on the Sheet, the database, or by a script), and billing on the database never waits on Xero while holding a job's lock.
 - Paste from Excel no longer picks a set of prices on its own when the paste holds several (Yeasin's, final, list rate — Sheets copies hidden columns too): it asks which, with an example line, and remembers the choice; a "TBC" price with a billed amount beside it takes that amount.
 - Overview: "Not yet invoiced" no longer goes negative when a job was invoiced beyond its quote, and the Completed table sorts by real close date, not the date text.
 - "Could not load costs" (Google's 60-reads-a-minute limit): page loads now share identical Sheets reads for 15 seconds instead of each re-reading the same tabs.
