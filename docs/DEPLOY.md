@@ -39,6 +39,16 @@ The Xero tokens are not env vars: they live in System config (`XERO_PROJECTS_*`)
 app refreshes them itself. If they ever stop working, re-run `node scripts/xero-auth.mjs`
 locally (see the script's header).
 
+**The operations database** (from the switch; until then leave `DATA_SOURCE` unset):
+
+| Key | Notes |
+|---|---|
+| `DATA_SOURCE` | `database` to read and write the operations database; unset or `sheets` keeps the workbook. Read once per server start |
+| `DATABASE_URL` | Supabase's transaction pooler (port 6543) as `ops_app`. Server-only: never a `NEXT_PUBLIC_` name. Previews get a test database, never the live one |
+| `MAINTENANCE` | `1` pauses every save and bill with "Paused for an upgrade, back soon"; reads still work. Set it for the switch, clear it after |
+
+On the database the Xero tokens live in `ops.xero_tokens` (row `projects`), copied there at the switch.
+
 ## Google access
 
 The service account is already an editor on the workbook (it is the same one

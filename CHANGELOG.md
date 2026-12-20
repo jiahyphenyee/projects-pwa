@@ -14,6 +14,7 @@ version and date and open a fresh one above.
 ## Unreleased
 
 [Added]
+- The app can run on the new operations database instead of the workbook (`DATA_SOURCE=database`) with the same screens and rules, and `MAINTENANCE=1` pauses every save and bill ("Paused for an upgrade, back soon") while the data moves.
 - Insights screen: confirmed work ahead (agreed, not yet invoiced, in $ and weeks of recent invoicing) and agreed variation orders billed against not yet billed, with the jobs holding unbilled ones.
 - Insights screen: money owed by age (0–30, 31–60, over 60 days) and the quote win rate over the last 90 days, by count and by value, with open quotes counted apart.
 - Insights screen (admins, from Home): margin by service and by property type across completed jobs, with below-target services marked; read-only.

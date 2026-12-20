@@ -2,7 +2,7 @@
 
 ## Data flow
 
-A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth; this app holds no database. Route handlers under `app/api/` authenticate with a Google service account and read/write tabs through `lib/sheets.js`, which resolves every tab name from the workbook's `System config` tab rather than hardcoding it. Client pages are `'use client'`, fetch those routes, and cache reads in `localStorage` for instant search and offline reads.
+A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth until the switch to the operations database (hfc-db, Postgres schema `ops`): `DATA_SOURCE=database` moves every read and write to it, `DATA_SOURCE=sheets` (the default) keeps the workbook. See **Data source** under Rules. Route handlers under `app/api/` authenticate with a Google service account and read/write tabs through `lib/sheets.js`, which resolves every tab name from the workbook's `System config` tab rather than hardcoding it. Client pages are `'use client'`, fetch those routes, and cache reads in `localStorage` for instant search and offline reads.
 
 ## Directory map
 
@@ -17,7 +17,10 @@ A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth
 | `lib/billing.js` | Billing one payment stage: preview with blockers, then PIN-checked, idempotent creation of one approved Xero invoice. |
 | `lib/voInvoice.mjs` | The exact Xero invoice for a variation order, with the lines-equal-contract-sum check. Pure, tested. |
 | `lib/invoiceNumbers.mjs`, `lib/stageInvoice.mjs` | Invoice numbering (INV-YYMMDD-XX) and the exact stage invoice payload. Pure, tested. |
-| `lib/pin.js` | Server-side PIN check against `PWA_USER_*`, for billing. |
+| `lib/pin.js` | Server-side PIN check against `PWA_USER_*` (or `ops.users`), for sign-in and billing. |
+| `lib/database.mjs` | The database side of every read and write (`DATA_SOURCE=database`): SQL by column name, the same shapes the Sheets code returns, `transaction()` / `lockProject()`, the Xero token refresh under its row lock. Plain `.mjs`, tested against `TEST_DATABASE_URL`. |
+| `lib/reference.js` | Settings (`getConfig`, `dashboardSettings`), contacts and categories: one reader each, from either source. |
+| `lib/maintenance.mjs` | `writeRoute()`: with `MAINTENANCE=1` every write route answers 503 before doing anything. |
 | `lib/quoteEditor.mjs` | The editor's row operations (insert, move, duplicate, delete, save payload) as pure, tested functions. |
 | `lib/pasteLines.mjs` | Quote lines pasted from Excel: tab-separated text → editor rows through a column map the person confirms (`PasteLines`). Pure, tested. |
 | `lib/google.js` | Service-account auth and a memoised Sheets client. |
@@ -71,10 +74,21 @@ A Google Sheets workbook (id in `GOOGLE_SHEET_ID`) is the single source of truth
 | `lib/xero.js` | The app's Xero connection: token store on `XERO_PROJECTS_*` in System config, `isDryRun()`. |
 | `assets/` | Files the server reads at runtime, bundled by `outputFileTracingIncludes`. `quote-logo.png` for the quote PDF. |
 | `lib/quotePdf.mjs`, `lib/quoteDocument.js` | The quote PDF: pdf-lib renderer (pure) and the model built from the saved quote and System config. |
-| `tests/` | `node --test` unit tests (`npm test`). No runner dependency. |
+| `tests/` | `node --test` unit tests (`npm test`). No runner dependency. The `*.database.test.mjs`, `database.test.mjs` and `dataSource.test.mjs` files need `TEST_DATABASE_URL` (a Postgres where a throwaway database may be created; never the live one) and hfc-db beside the repo (or `HFC_DB_DIR`), and skip without it. |
+| `tests/support/` | Module hooks that load the app's `@/` modules outside Next, in-memory fakes of the Sheets API, `next/server` and Xero, the made-up workbook, and the throwaway database. |
 | `scripts/` | One-off Node scripts run by hand, never by the app; `_shared.mjs` gives them Sheets and Xero access without the `@/` alias. `xero-auth.mjs` authorises this app's own Xero connection; `setup-quote-billing-tabs.mjs` creates the quote tabs (idempotent); `sample-quote.mjs` is the Phase 1 round-trip check against a running dev server; `import-price-history.mjs` and `link-xero-contacts.mjs` are the Phase 2 imports, both read-only against Xero. |
 
 ## Rules to maintain
+
+**Data source**
+
+- **Only `lib/database.mjs` knows the database; only `lib/sheets.js` and the modules' Sheets branches know the workbook.** A module picks one at its storage seam (`db.fromDatabase ? db.x : sheetsX`), once; routes never check `DATA_SOURCE`. Checks and business rules run once, above the seam, for both.
+- **The database side returns exactly the Sheets side's shapes** (field names, numbers as numbers, dates `YYYY-MM-DD`, times ISO with `+08:00`, `UNLINKED` for an expense with no project). `tests/dataSource.test.mjs` runs every data function and the main routes on both and must find them equal: extend its scenario when adding a data function.
+- **Multi-row writes and billing claims go through `atomically()` (lib/quotes.js)**: on the database, one transaction holding the project's lock, so the Sheets path's write-pause-reread becomes a locked read-check-write. The rules themselves (claim tokens, release only rows still ours, Idempotency-Key, adoption by number) stay as they are. An `INV-` number is checked against every other bill (`invoiceNumberTaken`) inside that lock before it is claimed.
+- **New `PRJ-`, `PC-`, `Q-`, `ST-`, `PH-` ids come from the database's sequences**; `CLM-` ids and `INV-` numbers stay app-made.
+- **`DATABASE_URL` is server-only** (Supabase transaction pooler as `ops_app`, `prepare: false`); never a `NEXT_PUBLIC_` variable, never in the browser.
+- **Every write route is wrapped in `writeRoute()`** (lib/maintenance.mjs); `MAINTENANCE=1` then stops it before any read, Xero call or write. A test fails on an unwrapped one. Sign-in is the one POST left open.
+- **On the database, Xero tokens are `ops.xero_tokens` row `projects`**, refreshed only under that row's lock (`refreshXeroTokens`); a failed refresh logs an `[ALERT]` line.
 
 **Spreadsheet access**
 
