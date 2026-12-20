@@ -84,6 +84,16 @@ test('a cost can still be added while its project is locked', { skip }, async ()
   });
 });
 
+test('a Xero refresh inside another transaction is saved even when that one rolls back', { skip }, async () => {
+  const seen = (await db.loadXeroTokens('projects')).refreshToken;
+  const fresh = { accessToken: 'acc-new', refreshToken: 'ref-new', expiry: Date.now() + 1800e3 };
+  await assert.rejects(db.transaction(async () => {
+    await db.refreshXeroTokens('projects', seen, async () => fresh);
+    throw new Error('the claim failed');
+  }), /the claim failed/);
+  assert.equal((await db.loadXeroTokens('projects')).refreshToken, 'ref-new');
+});
+
 test('writing several stages is all or nothing', { skip }, async () => {
   const [stage] = (await db.listStages()).filter(s => s.id === 'ST-0002');
   await assert.rejects(db.writeStages([{ ...stage, name: 'Changed' }, { ...stage, id: 'ST-9999' }]), /ST-9999/);
