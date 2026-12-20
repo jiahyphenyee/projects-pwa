@@ -2,25 +2,26 @@
 //
 //   node scripts/xero-auth.mjs
 //
-// projects-pwa holds its own token set, under XERO_PROJECTS_* keys in System config, so
-// that it and expense-pwa never refresh each other's tokens — Xero refresh tokens are
-// single-use, and two apps sharing one set would take turns invalidating it.
+// projects-pwa holds its own token set, under XERO_PROJECTS_* keys in System config (with
+// DATA_SOURCE=database, ops.xero_tokens row 'projects'), so that it and expense-pwa never
+// refresh each other's tokens — Xero refresh tokens are single-use, and two apps sharing one
+// set would take turns invalidating it.
 //
-// Unlike the expense app's script, the tokens are written straight to System config and
-// never printed: a token in terminal scrollback is a token in a log somewhere.
+// Unlike the expense app's script, the tokens are written straight to the store and never
+// printed: a token in terminal scrollback is a token in a log somewhere. Refused while
+// MAINTENANCE=1: the store may be the one being copied away.
 //
 // The redirect URI must be registered on the Xero app exactly as printed below. Port 3000
 // is the default because that is what was registered; set XERO_AUTH_PORT to use another,
 // and add the matching URI to the Xero app first.
 
+import './_env.mjs';
 import { createServer } from 'http';
 import { randomBytes } from 'crypto';
-import { google } from 'googleapis';
-
-// Run standalone, so Next.js isn't here to load .env.local for us.
-try {
-  process.loadEnvFile('.env.local');
-} catch {}
+import { sheets, spreadsheetId } from './_shared.mjs';
+import { TOKEN_KEYS } from '../lib/xeroTokens.mjs';
+import { paused, PAUSED_MESSAGE } from '../lib/maintenance.mjs';
+import * as db from '../lib/database.mjs';
 
 const CLIENT_ID     = process.env.XERO_CLIENT_ID;
 const CLIENT_SECRET = process.env.XERO_CLIENT_SECRET;
@@ -40,34 +41,27 @@ const SCOPES = [
 ].join(' ');
 
 const CONFIG_TAB = 'System config';
-const KEYS = {
-  access:  'XERO_PROJECTS_ACCESS_TOKEN',
-  refresh: 'XERO_PROJECTS_REFRESH_TOKEN',
-  expiry:  'XERO_PROJECTS_TOKEN_EXPIRY',
-};
 
 if (!CLIENT_ID || !CLIENT_SECRET || !TENANT_ID) {
   console.error('Set XERO_CLIENT_ID, XERO_CLIENT_SECRET and XERO_TENANT_ID in .env.local first.');
   process.exit(1);
 }
+if (paused()) {
+  console.error(`MAINTENANCE=1: ${PAUSED_MESSAGE}. Run this once the switch is finished.`);
+  process.exit(1);
+}
 
-function sheetsClient() {
-  let key = (process.env.GOOGLE_PRIVATE_KEY || '').trim();
-  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
-    key = key.slice(1, -1);
-  }
-  const auth = new google.auth.GoogleAuth({
-    credentials: { client_email: process.env.GOOGLE_CLIENT_EMAIL, private_key: key.replace(/\\n/g, '\n') },
-    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-  });
-  return google.sheets({ version: 'v4', auth });
+/** The new pair into the app's store: ops.xero_tokens on the database, else System config. */
+async function saveTokens(tokens) {
+  if (!db.fromDatabase) return saveToSheet(Object.fromEntries(Object.entries(TOKEN_KEYS).map(([field, key]) => [key, String(tokens[field])])));
+  await db.writeXeroTokens('projects', tokens);
+  await db.closeDatabase();
+  return ['ops.xero_tokens row "projects" saved'];
 }
 
 /** Write each key's value to System config, updating its row if present and appending if not. */
-async function saveTokens(values) {
-  const sheets = sheetsClient();
-  const spreadsheetId = process.env.GOOGLE_SHEET_ID;
-  const res = await sheets.spreadsheets.values.get({ spreadsheetId, range: `'${CONFIG_TAB}'!A:A` });
+async function saveToSheet(values) {
+  const res = await sheets().spreadsheets.values.get({ spreadsheetId, range: `'${CONFIG_TAB}'!A:A` });
   const rows = res.data.values || [];
 
   const outcome = [];
@@ -75,7 +69,7 @@ async function saveTokens(values) {
     const index = rows.findIndex(r => String(r[0] ?? '').trim() === key);
     if (index !== -1) {
       // RAW, as the expense app does: a token must never be parsed as a formula or number
-      await sheets.spreadsheets.values.update({
+      await sheets().spreadsheets.values.update({
         spreadsheetId,
         range: `'${CONFIG_TAB}'!B${index + 1}`,
         valueInputOption: 'RAW',
@@ -83,7 +77,7 @@ async function saveTokens(values) {
       });
       outcome.push(`${key} updated (row ${index + 1})`);
     } else {
-      const appended = await sheets.spreadsheets.values.append({
+      const appended = await sheets().spreadsheets.values.append({
         spreadsheetId,
         range: `'${CONFIG_TAB}'!A:B`,
         valueInputOption: 'RAW',
@@ -152,16 +146,16 @@ const server = createServer(async (req, res) => {
     }
 
     const saved = await saveTokens({
-      [KEYS.access]:  tokens.access_token,
-      [KEYS.refresh]: tokens.refresh_token,
+      accessToken:  tokens.access_token,
+      refreshToken: tokens.refresh_token,
       // 29 minutes, matching the expense app: a minute inside Xero's 30-minute lifetime
-      [KEYS.expiry]:  String(Date.now() + 29 * 60 * 1000),
+      expiry:       Date.now() + 29 * 60 * 1000,
     });
 
     console.log(`\nConnected to: ${match.tenantName}`);
     console.log(`Scopes granted: ${tokens.scope}`);
     saved.forEach(line => console.log(`  ${line}`));
-    finish(res, 0, 'Success. Tokens saved to System config. You can close this tab.');
+    finish(res, 0, 'Success. Tokens saved. You can close this tab.');
   } catch (err) {
     finish(res, 1, `Failed: ${err.message}`);
   }

@@ -15,7 +15,10 @@ import { workbook, botRecords } from './support/workbook.mjs';
 import { fakeXero } from './support/fakeXero.mjs';
 
 const skip = !admin && 'TEST_DATABASE_URL not set';
-let testDb, xero, billing, claims, quotes, db;
+let testDb, xero, billing, claims, quotes, db, xeroTokens;
+// Every Xero API call, and those made while a project row was locked (there must be none)
+let apiCalls = 0;
+const lockedDuringXero = [];
 
 before(async () => {
   if (skip) return;
@@ -29,9 +32,19 @@ before(async () => {
   });
   register('./support/hooks.mjs', import.meta.url);
   xero = fakeXero();
+  const fake = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (new URL(url).hostname === 'api.xero.com') {
+      apiCalls += 1;
+      const [{ locked }] = await testDb.sql`
+        select (select count(*) from ops.projects) - (select count(*) from (select 1 from ops.projects for no key update skip locked) free) as locked`;
+      if (Number(locked)) lockedDuringXero.push(`${init?.method || 'GET'} ${url}`);
+    }
+    return fake(url, init);
+  };
   // The deposit the workbook shows as billed is in Xero too
   xero.invoices.push({ InvoiceID: 'inv-1', InvoiceNumber: 'INV-261019-01', Total: 300, AmountDue: 0, Status: 'AUTHORISED', LineItems: [] });
-  [billing, claims, quotes, db] = await Promise.all(['@/lib/billing', '@/lib/claimBilling', '@/lib/quotes', '@/lib/database.mjs'].map(m => import(m)));
+  [billing, claims, quotes, db, xeroTokens] = await Promise.all(['@/lib/billing', '@/lib/claimBilling', '@/lib/quotes', '@/lib/database.mjs', '@/lib/xeroTokens.mjs'].map(m => import(m)));
 });
 
 after(async () => {
@@ -108,7 +121,46 @@ test('a progress claim Xero refuses is cancelled and takes nothing', { skip }, a
   assert.deepEqual(rows.map(r => ({ ...r })), [{ xero_sync_status: 'cancelled', xero_invoice_number: null }]);
 });
 
-test('a wrong PIN bills nothing', { skip }, async () => {
-  const out = await billing.billStage({ quoteId: 'Q-0001', stageIds: ['ST-0001'], pin: '0000', expected: {} });
-  assert.equal(out.status, 401);
+test('a wrong PIN, or the right PIN under another name, bills nothing', { skip }, async () => {
+  for (const [name, pin] of [['Ann', '0000'], ['Bob', '1234']]) {
+    const out = await billing.billStage({ quoteId: 'Q-0001', stageIds: ['ST-0001'], name, pin, expected: {} });
+    assert.equal(out.status, 401);
+  }
+  await testDb.sql`update ops.users set failed_attempts = 0, locked_until = null`;
+});
+
+test('under the project lock billing reads no Xero: an invoice missing from the list stays billed until a read outside confirms it gone', { skip }, async () => {
+  await testDb.sql`update ops.payment_stages set xero_invoice_id = 'inv-gone', xero_invoice_number = 'INV-261001-09', xero_sync_status = 'billed', billed_amount = 10
+                   where quote_id = 'Q-0050'`;
+  const docs = await quotes.xeroBeforeLock();
+  const calls = apiCalls;
+  const locked = await quotes.atomically('Q-0050', () => quotes.readForBilling('Q-0050', docs));
+  assert.equal(apiCalls, calls);
+  assert.equal(locked.stages[0].xeroInvoiceId, 'inv-gone');
+  const outside = await quotes.readForBilling('Q-0050');
+  assert.ok(apiCalls > calls);   // the fresh read that confirms it gone
+  assert.equal(outside.stages[0].xeroInvoiceId, '');
+  // Once confirmed gone, the check under the lock counts it as voided too
+  assert.equal((await quotes.atomically('Q-0050', () => quotes.readForBilling('Q-0050', docs))).stages[0].xeroInvoiceId, '');
+  await testDb.sql`update ops.payment_stages set xero_invoice_id = null, xero_invoice_number = null, xero_sync_status = null, billed_amount = null
+                   where quote_id = 'Q-0050'`;
+});
+
+test('MAINTENANCE=1: the token is not refreshed, so Xero never spends it', { skip }, async () => {
+  const store = xeroTokens.tokenStore();
+  const before = await db.loadXeroTokens('projects');
+  let asked = 0;
+  process.env.MAINTENANCE = '1';
+  try {
+    await assert.rejects(store.refresh(async () => { asked += 1; return before; }), /Paused for an upgrade/);
+  } finally {
+    delete process.env.MAINTENANCE;
+  }
+  assert.equal(asked, 0);
+  assert.deepEqual(await db.loadXeroTokens('projects'), before);
+});
+
+test('no Xero call was made while a project was locked', { skip }, () => {
+  assert.ok(apiCalls > 0);
+  assert.deepEqual(lockedDuringXero, []);
 });

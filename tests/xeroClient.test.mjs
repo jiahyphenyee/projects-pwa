@@ -8,7 +8,7 @@ function setup({ expiry = Date.now() + 30 * 60 * 1000 } = {}) {
   const calls = { load: 0, save: 0, token: 0, api: 0 };
   const store = {
     async load() { calls.load++; return { accessToken: 'stored', refreshToken: 'r1', expiry }; },
-    async save() { calls.save++; },
+    async refresh(exchange) { calls.save++; return exchange((await this.load()).refreshToken); },
   };
   globalThis.fetch = async url => {
     if (String(url).includes('/connect/token')) {

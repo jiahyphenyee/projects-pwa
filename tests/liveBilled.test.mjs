@@ -97,6 +97,14 @@ test('a voided or deleted invoice makes its rows unbilled again, remembering the
   assert.deepEqual(v.voided, { invoiceId: 'x-gone', invoiceNumber: 'INV-261020-01', amount: 300 });
 });
 
+test('with `absent` given, only the ids known to be gone are voided; one merely missing from the list stays billed', () => {
+  const row = id => ({ id, name: 'Deposit', isFinal: false, billedAmount: 300, xeroInvoiceId: id, xeroInvoiceNumber: `INV-${id}` });
+  const out = overlayLiveBilled({ stages: [row('x-gone'), row('x-new')] }, byId, new Set(['x-gone']));
+  assert.equal(out.stages[0].xeroInvoiceId, '');
+  assert.equal(out.stages[0].voided.invoiceId, 'x-gone');
+  assert.deepEqual(out.stages[1], row('x-new'));
+});
+
 test('anyMissing says when a fresh read is needed', () => {
   assert.equal(anyMissing({ stages, vos }, byId), true);
   assert.equal(anyMissing({ stages: stages.slice(0, 5), vos: vos.slice(0, 1) }, byId), false);

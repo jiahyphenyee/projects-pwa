@@ -1,18 +1,14 @@
 // Helpers for the one-off scripts, which run under plain Node and so cannot use the app's
-// `@/` imports. Sheets access and the Xero token store are re-implemented here in the
-// smallest form; the rules are the same as lib/sheets.js and lib/xero.js.
+// `@/` imports. Sheets access is re-implemented here in the smallest form, with the rules of
+// lib/sheets.js; the Xero token store is the app's own (lib/xeroTokens.mjs), so a script spends
+// the same token as the app, under the same lock, from the same place.
 
+import './_env.mjs';
 import { google } from 'googleapis';
 import { createXeroClient } from '../lib/xeroClient.mjs';
-
-try { process.loadEnvFile('.env.local'); } catch {}
+import { tokenStore } from '../lib/xeroTokens.mjs';
 
 const CONFIG_TAB = 'System config';
-const TOKEN_KEYS = {
-  accessToken:  'XERO_PROJECTS_ACCESS_TOKEN',
-  refreshToken: 'XERO_PROJECTS_REFRESH_TOKEN',
-  expiry:       'XERO_PROJECTS_TOKEN_EXPIRY',
-};
 
 export const spreadsheetId = process.env.GOOGLE_SHEET_ID;
 export const q = t => `'${String(t).replace(/'/g, "''")}'`;
@@ -110,29 +106,9 @@ export async function ensureHeader(tab, header) {
   return index;
 }
 
-// ── Xero, with the token store in System config (same keys as lib/xero.js) ──────────────
+// ── Xero, with the app's token store ───────────────────────────────────────────────────
 
-const store = {
-  async load() {
-    const map = await configMap();
-    return {
-      accessToken:  map[TOKEN_KEYS.accessToken] || '',
-      refreshToken: map[TOKEN_KEYS.refreshToken] || '',
-      expiry:       Number(map[TOKEN_KEYS.expiry]) || 0,
-    };
-  },
-  async save({ accessToken, refreshToken, expiry }) {
-    const rows = await readRange(`${q(CONFIG_TAB)}!A:A`);
-    const data = [];
-    for (const [field, key] of Object.entries(TOKEN_KEYS)) {
-      const index = rows.findIndex(r => String(r[0] ?? '').trim() === key);
-      if (index === -1) throw new Error(`${key} is missing from System config — run scripts/xero-auth.mjs`);
-      const value = field === 'expiry' ? String(expiry) : field === 'accessToken' ? accessToken : refreshToken;
-      data.push({ range: `${q(CONFIG_TAB)}!B${index + 1}`, values: [[value]] });
-    }
-    await updateCells(data, 'RAW');
-  },
-};
+const store = tokenStore({ readRows: () => readRange(`${q(CONFIG_TAB)}!A:B`), writeCells: data => updateCells(data, 'RAW') }, q(CONFIG_TAB));
 
 export function xero() {
   return createXeroClient({
