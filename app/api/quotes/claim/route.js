@@ -7,6 +7,7 @@
 // Writes to Xero only through lib/xero.js createInvoice(), which honours XERO_DRY_RUN.
 
 import { prepareClaim, billClaim } from '@/lib/claimBilling';
+import { writeRoute } from '@/lib/maintenance.mjs';
 
 const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 
@@ -25,7 +26,7 @@ export async function GET(req) {
   }
 }
 
-export async function POST(req) {
+export const POST = writeRoute(async req => {
   try {
     const body = await req.json();
     const result = await billClaim({
@@ -45,4 +46,4 @@ export async function POST(req) {
     console.error('Claim error:', err.message);
     return Response.json({ error: `The claim failed: ${err.message}. Nothing was marked billed.` }, { status: 500 });
   }
-}
+});

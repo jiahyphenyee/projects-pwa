@@ -10,6 +10,7 @@
 // lib/xero.js createInvoice(), which honours XERO_DRY_RUN.
 
 import { prepareStageBill, billStage, prepareVoBill, billVo } from '@/lib/billing';
+import { writeRoute } from '@/lib/maintenance.mjs';
 
 export async function GET(req) {
   try {
@@ -26,7 +27,7 @@ export async function GET(req) {
   }
 }
 
-export async function POST(req) {
+export const POST = writeRoute(async req => {
   try {
     const body = await req.json();
     const args = {
@@ -46,4 +47,4 @@ export async function POST(req) {
     console.error('Bill error:', err.message);
     return Response.json({ error: `Billing failed: ${err.message}. The stage was not marked billed.` }, { status: 500 });
   }
-}
+});

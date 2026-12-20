@@ -1,38 +1,15 @@
 // Reads every project. The list is small (tens of rows), so it ships whole and the
 // client searches and pages it locally — no per-keystroke round trips.
 
-import { readTab, sharedReads } from '@/lib/sheets';
-import { createProject, updateProjectLockCode, projectsTab, PROJECT_COL } from '@/lib/projects';
-
-// Column map and header check both live in lib/projects.js — one definition, so the
-// route and the writer can never disagree about where a field is.
-const COL = PROJECT_COL;
-
-// Matches real project rows only — the tab has an "ℹ" note row at row 2
-const PROJECT_ID = /^(PRJ-|GEN-)/;
+import { sharedReads } from '@/lib/sheets';
+import { listProjects, createProject, updateProjectLockCode } from '@/lib/projects';
+import { writeRoute } from '@/lib/maintenance.mjs';
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
 export const GET = sharedReads(async () => {
   try {
-    const tab  = await projectsTab();
-    const rows = await readTab(tab, 'A:M', PROJECT_ID);
-
-    // Sheet order is creation order (rows are appended), so the tail is newest.
-    const projects = rows.map(({ row, rowNumber }) => ({
-      code:        row[COL.code]        || '',
-      address:     row[COL.address]     || '',
-      clientId:    row[COL.clientId]    || '',
-      clientName:  row[COL.clientName]  || '',
-      startDate:   row[COL.startDate]   || '',
-      endDate:     row[COL.endDate]     || '',
-      status:      row[COL.status]      || '',
-      closedDate:  row[COL.closedDate]  || '',
-      lockCode:    row[COL.lockCode]    || '',
-      propertyType: row[COL.propertyType] || '',
-      rowNumber,
-    }));
-
-    return Response.json({ projects, fetchedAt: Date.now() });
+    // Creation order (rows are appended), so the tail is newest
+    return Response.json({ projects: await listProjects(), fetchedAt: Date.now() });
 
   } catch (err) {
     console.error('Projects read error:', err.message);
@@ -40,7 +17,7 @@ export const GET = sharedReads(async () => {
   }
 });
 
-export async function POST(req) {
+export const POST = writeRoute(async req => {
   try {
     const body   = await req.json();
     const result = await createProject({
@@ -61,12 +38,12 @@ export async function POST(req) {
     console.error('Project create error:', err.message);
     return Response.json({ error: 'Could not create the project' }, { status: 500 });
   }
-}
+});
 
 // Only the lock code is editable from the app. The address and client are joined
 // against by other tabs, and the status is driven from the workbook, so neither
 // belongs behind a phone-sized form.
-export async function PATCH(req) {
+export const PATCH = writeRoute(async req => {
   try {
     const body   = await req.json();
     const result = await updateProjectLockCode({ code: body.code, lockCode: body.lockCode });
@@ -81,4 +58,4 @@ export async function PATCH(req) {
     console.error('Project update error:', err.message);
     return Response.json({ error: 'Could not save the lock code' }, { status: 500 });
   }
-}
+});

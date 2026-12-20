@@ -4,8 +4,9 @@
 //                                                 quote is no longer on `from`.
 
 import { startIssueVersion } from '@/lib/quotes';
+import { writeRoute } from '@/lib/maintenance.mjs';
 
-export async function POST(req) {
+export const POST = writeRoute(async req => {
   try {
     const body = await req.json();
     const result = await startIssueVersion(String(body.quoteId || ''), body.from);
@@ -18,4 +19,4 @@ export async function POST(req) {
     console.error('Quote version error:', err.message);
     return Response.json({ error: 'Could not start a new version' }, { status: 500 });
   }
-}
+});

@@ -19,6 +19,7 @@ import { sharedReads } from '@/lib/sheets';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { setXeroLink } from '@/lib/xeroLinks';
 import { invoicesForProject, assignDocuments, isDraft } from '@/lib/projectFigures.mjs';
+import { writeRoute } from '@/lib/maintenance.mjs';
 
 const brief = d => ({
   id: d.id, kind: d.kind, number: d.number, reference: d.reference, contact: d.contact,
@@ -57,7 +58,7 @@ export const GET = sharedReads(async (req) => {
   }
 });
 
-export async function POST(req) {
+export const POST = writeRoute(async req => {
   try {
     const body = await req.json();
     const result = await setXeroLink({
@@ -75,4 +76,4 @@ export async function POST(req) {
     console.error('Invoice link error:', err.message);
     return Response.json({ error: 'Could not save the link' }, { status: 500 });
   }
-}
+});

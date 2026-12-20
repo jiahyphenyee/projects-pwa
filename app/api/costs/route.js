@@ -12,6 +12,7 @@ import { listCosts, createCost, updateCost, deleteCost, setInvoiced, setInvoiced
 import { listReceiptedExpenses } from '@/lib/expenses';
 import { readInvoicingMap, setExpenseInvoiced, setExpenseInvoicedForProject } from '@/lib/receiptedInvoicing';
 import { summariseProject } from '@/lib/rollups';
+import { writeRoute } from '@/lib/maintenance.mjs';
 
 const EXPENSE_ID = /^EXP-/;
 
@@ -48,7 +49,7 @@ export const GET = sharedReads(async (req) => {
   }
 });
 
-export async function POST(req) {
+export const POST = writeRoute(async req => {
   try {
     const body   = await req.json();
     const result = await createCost(body);
@@ -63,9 +64,9 @@ export async function POST(req) {
     console.error('Cost create error:', err.message);
     return Response.json({ error: 'Could not save the cost' }, { status: 500 });
   }
-}
+});
 
-export async function PATCH(req) {
+export const PATCH = writeRoute(async req => {
   try {
     const { id, invoiced, projectCode, all, invoiceRef } = await req.json();
     const wants = invoiced === true;
@@ -118,7 +119,7 @@ export async function PATCH(req) {
     console.error('Cost update error:', err.message);
     return Response.json({ error: 'Could not update the cost' }, { status: 500 });
   }
-}
+});
 
 // The two lists are merged on screen, so this is the boundary that keeps a receipted
 // expense read-only. The UI also withholds the edit affordance, but that is a courtesy —
@@ -126,7 +127,7 @@ export async function PATCH(req) {
 const RECEIPTED_READ_ONLY =
   'Receipted expenses are managed in the expense app and cannot be changed here.';
 
-export async function PUT(req) {
+export const PUT = writeRoute(async req => {
   try {
     const { id, ...fields } = await req.json();
     if (EXPENSE_ID.test(String(id || '').trim())) {
@@ -144,9 +145,9 @@ export async function PUT(req) {
     console.error('Cost edit error:', err.message);
     return Response.json({ error: 'Could not save the changes' }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(req) {
+export const DELETE = writeRoute(async req => {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
@@ -165,4 +166,4 @@ export async function DELETE(req) {
     console.error('Cost delete error:', err.message);
     return Response.json({ error: 'Could not delete the cost' }, { status: 500 });
   }
-}
+});
