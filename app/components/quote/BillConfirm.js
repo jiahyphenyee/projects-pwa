@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { formatAmount } from '@/app/components/TotalsCard';
 import { formatIsoDate } from '@/lib/dates';
 import { button, card, color, font, radius, space } from '@/lib/theme';
+import { PIN_FORMAT } from '@/lib/constants';
+import { getUser } from '@/lib/session';
 
 // `stages` set: bill those payment stages on one invoice. `claim` set: a progress claim,
 // { pct, voIds } for a new one or { claimId } for a retry. Neither: the variation order `quoteId`.
@@ -20,6 +22,7 @@ export default function BillConfirm({ quoteId, stages, claim, title, onClose, on
   const [pin, setPin]         = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult]   = useState(null);
+  const pinReady = PIN_FORMAT.test(pin);
 
   useEffect(() => {
     let live = true;
@@ -37,14 +40,14 @@ export default function BillConfirm({ quoteId, stages, claim, title, onClose, on
   }, [quoteId, ids, claimKey]);
 
   async function confirm() {
-    if (sending || pin.length !== 4) return;
+    if (sending || !pinReady) return;
     setSending(true);
     setError('');
     try {
       const res = await fetch(claim ? '/api/quotes/claim' : '/api/quotes/bill', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          quoteId, stageIds: ids ? ids.split(',') : undefined, pin,
+          quoteId, stageIds: ids ? ids.split(',') : undefined, name: getUser()?.name, pin,
           ...(claim ? { pct: claim.pct, voIds: claim.voIds, claimId: claim.claimId } : {}),
           expected: { amount: prep.preview.amount, quoteVersion: prep.preview.quoteVersion, date: prep.preview.date },
         }),
@@ -150,8 +153,8 @@ export default function BillConfirm({ quoteId, stages, claim, title, onClose, on
           <label style={{ display: 'flex', flexDirection: 'column', gap: space.xs, fontSize: font.size.sm }}>
             Your PIN, to confirm
             <input
-              type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} autoFocus
-              onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} autoFocus
+              onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
               onKeyDown={e => { if (e.key === 'Enter') confirm(); }}
               style={{ height: 44, padding: '0 12px', fontSize: font.size.lg, letterSpacing: '0.3em', border: `1px solid ${color.border}`, borderRadius: radius.md, width: 140, fontFamily: font.stack }}
             />
@@ -161,8 +164,8 @@ export default function BillConfirm({ quoteId, stages, claim, title, onClose, on
         <div style={{ display: 'flex', gap: space.sm, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <button type="button" onClick={onClose} disabled={sending} style={button.secondary}>{result ? 'Close' : 'Cancel'}</button>
           {p && !blocked && !result && (
-            <button type="button" onClick={confirm} disabled={sending || pin.length !== 4}
-              style={{ ...button.primary, opacity: sending || pin.length !== 4 ? 0.6 : 1 }}>
+            <button type="button" onClick={confirm} disabled={sending || !pinReady}
+              style={{ ...button.primary, opacity: sending || !pinReady ? 0.6 : 1 }}>
               {sending ? 'Sending…' : prep.dryRun ? 'Run dry run' : `Create invoice for $${formatAmount(p.amount)}`}
             </button>
           )}

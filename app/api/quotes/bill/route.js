@@ -3,7 +3,7 @@
 //   GET  /api/quotes/bill?quote=Q-0001&stage=ST-0002  → what would be sent, and any blockers
 //   GET  /api/quotes/bill?quote=Q-0001&stage=ST-0002,ST-0003 → several stages on one invoice
 //   GET  /api/quotes/bill?quote=Q-0007                → the same for a variation order
-//   POST /api/quotes/bill { quoteId, stageId? | stageIds?, pin, expected: { amount, quoteVersion } }
+//   POST /api/quotes/bill { quoteId, stageId? | stageIds?, name, pin, expected: { amount, quoteVersion } }
 //        (no stageId = bill the variation order quoteId in full)
 //
 // The POST is the only route in the app that writes to Xero, and only through
@@ -34,6 +34,7 @@ export const POST = writeRoute(async req => {
       quoteId:  String(body.quoteId || ''),
       stageId:  String(body.stageId || ''),
       stageIds: Array.isArray(body.stageIds) ? body.stageIds.map(String) : undefined,
+      name:     String(body.name || ''),
       pin:      String(body.pin || ''),
       expected: body.expected || {},
     };

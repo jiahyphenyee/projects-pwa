@@ -1,7 +1,7 @@
 // The quote PDF.
 //   GET  /api/quotes/pdf?quote=Q-0001       → download it. Built from the SAVED quote,
 //                                            so unsaved edits on screen are not in it.
-//   POST /api/quotes/pdf { quoteId, pin }   → attach it to the first stage invoice, if a
+//   POST /api/quotes/pdf { quoteId, name, pin } → attach it to the first stage invoice, if a
 //                                            previous attempt failed. Once per quote.
 
 import { buildQuotePdf } from '@/lib/quoteDocument';
@@ -11,7 +11,7 @@ import { writeRoute } from '@/lib/maintenance.mjs';
 export const POST = writeRoute(async req => {
   try {
     const body = await req.json();
-    const result = await attachQuotePdfWithPin({ quoteId: String(body.quoteId || ''), pin: String(body.pin || '') });
+    const result = await attachQuotePdfWithPin({ quoteId: String(body.quoteId || ''), name: String(body.name || ''), pin: String(body.pin || '') });
     if (!result.ok) {
       const { status, ...rest } = result;
       return Response.json(rest, { status: status || 400 });

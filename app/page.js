@@ -2,10 +2,15 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { saveUser, getUser } from '@/lib/session';
-import { color, font, radius, space, shadow } from '@/lib/theme';
+import { saveUser, getUser, lastName, forgetName } from '@/lib/session';
+import { PIN_FORMAT } from '@/lib/constants';
+import { color, font, radius, space, shadow, input } from '@/lib/theme';
 
+// Sign-in is by name and PIN: the name is asked once, then remembered on the device ("Ann, not
+// you?"), so the server checks one user's PIN and a lockout after wrong tries is that user's alone.
 export default function LoginPage() {
+  const [name, setName]       = useState('');
+  const [known, setKnown]     = useState(false);   // the name came from this device
   const [pin, setPin]         = useState('');
   const [error, setError]     = useState('');
   const [loading, setLoading] = useState(false);
@@ -14,24 +19,40 @@ export default function LoginPage() {
   const router   = useRouter();
 
   useEffect(() => {
-    if (getUser()) router.replace('/home');
+    if (getUser()) {
+      router.replace('/home');
+      return;
+    }
+    const remembered = lastName();
+    setName(remembered);
+    setKnown(!!remembered);
+    if (remembered) inputRef.current?.focus();
   }, [router]);
 
+  function notMe() {
+    forgetName();
+    setName('');
+    setKnown(false);
+    setPin('');
+    setError('');
+  }
+
   const submit = useCallback(async (value) => {
+    if (!name.trim()) return setError('Enter your name first');
     setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/auth', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ pin: value }),
+        body:    JSON.stringify({ name: name.trim(), pin: value }),
       });
       const data = await res.json();
       if (res.ok && data.user) {
         saveUser(data.user);
         router.replace('/home');
       } else {
-        setError(data.error || 'Incorrect PIN');
+        setError(data.error || 'Name or PIN not right');
         setPin('');
         setLoading(false);
         inputRef.current?.focus();
@@ -42,15 +63,17 @@ export default function LoginPage() {
       setLoading(false);
       inputRef.current?.focus();
     }
-  }, [router]);
+  }, [router, name]);
 
+  // A 6-digit PIN goes as soon as it is typed; a 4-digit one (until the PINs are reset) with Enter or the button
   function handleChange(e) {
     if (loading) return;
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
     setPin(digits);
     setError('');
-    if (digits.length === 4) submit(digits);
+    if (digits.length === 6) submit(digits);
   }
+  const boxes = pin.length > 4 ? 6 : 4;
 
   return (
     <main style={{
@@ -79,9 +102,23 @@ export default function LoginPage() {
           Projects
         </h1>
         <p style={{ fontSize: font.size.sm, color: color.muted, margin: 0 }}>
-          Enter your 4-digit PIN
+          {known ? <>Hi {name}. <button type="button" onClick={notMe} style={linkButton}>{name}, not you?</button></> : 'Your name, then your PIN'}
         </p>
       </div>
+
+      {!known && (
+        <input
+          aria-label="Your name"
+          autoComplete="username"
+          autoFocus
+          placeholder="Your name"
+          value={name}
+          onChange={e => { setName(e.target.value); setError(''); }}
+          onKeyDown={e => { if (e.key === 'Enter') inputRef.current?.focus(); }}
+          disabled={loading}
+          style={{ ...input, maxWidth: 260, marginBottom: space.lg, textAlign: 'center' }}
+        />
+      )}
 
       {/* The boxes are only a display. A real input sits invisibly on top so both the
           on-screen keyboard and a physical keyboard work, and tapping focuses it. */}
@@ -94,9 +131,9 @@ export default function LoginPage() {
           type="tel"
           inputMode="numeric"
           autoComplete="off"
-          autoFocus
           value={pin}
           onChange={handleChange}
+          onKeyDown={e => { if (e.key === 'Enter' && PIN_FORMAT.test(pin)) submit(pin); }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           disabled={loading}
@@ -107,13 +144,13 @@ export default function LoginPage() {
             fontSize: 16, color: 'transparent', caretColor: 'transparent',
           }}
         />
-        <div style={{ display: 'flex', gap: space.md, pointerEvents: 'none' }}>
-          {[0, 1, 2, 3].map(i => {
+        <div style={{ display: 'flex', gap: boxes === 6 ? space.sm : space.md, pointerEvents: 'none' }}>
+          {Array.from({ length: boxes }, (_, i) => {
             const filled = i < pin.length;
             const active = focused && i === pin.length && !loading;
             return (
               <span key={i} style={{
-                width: 52, height: 60,
+                width: boxes === 6 ? 42 : 52, height: 60,
                 borderRadius: radius.md,
                 background: color.surface,
                 border: `2px solid ${active ? color.primary : filled ? color.primary : color.border}`,
@@ -139,7 +176,13 @@ export default function LoginPage() {
         {loading ? 'Checking…' : error}
       </div>
 
-      {!focused && !loading && (
+      {PIN_FORMAT.test(pin) && !loading && (
+        <button type="button" onClick={() => submit(pin)} style={{ ...linkButton, marginTop: space.sm, padding: space.sm, fontWeight: 600 }}>
+          Sign in
+        </button>
+      )}
+
+      {!focused && !loading && !pin && (
         <button
           onClick={() => inputRef.current?.focus()}
           style={{
@@ -154,3 +197,8 @@ export default function LoginPage() {
     </main>
   );
 }
+
+const linkButton = {
+  background: 'transparent', border: 'none', color: color.primary, fontSize: font.size.sm,
+  cursor: 'pointer', fontFamily: font.stack, padding: 0,
+};

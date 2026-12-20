@@ -43,7 +43,7 @@ test('the final stage is billed once, with the VO it settles, however often it i
   const prep = await billing.prepareStageBill({ quoteId: 'Q-0001', stageIds: 'ST-0002' });
   assert.deepEqual(prep.blockers, []);
   assert.equal(prep.preview.amount, 400);   // balance 300 + VO1 100
-  const press = () => billing.billStage({ quoteId: 'Q-0001', stageIds: ['ST-0002'], pin: '1234', expected: { amount: 400, quoteVersion: 2 } });
+  const press = () => billing.billStage({ quoteId: 'Q-0001', stageIds: ['ST-0002'], name: 'Ann', pin: '1234', expected: { amount: 400, quoteVersion: 2 } });
   const [first, second] = await Promise.all([press(), press()]);
 
   assert.equal(xero.posts, 1);
@@ -99,7 +99,7 @@ test('a progress claim Xero refuses is cancelled and takes nothing', { skip }, a
     ? new Response(JSON.stringify({ Elements: [{ ValidationErrors: [{ Message: 'Account code is not valid.' }] }] }), { status: 400 })
     : realFetch(url, init));
   try {
-    const out = await claims.billClaim({ quoteId: 'Q-0050', pct: 40, pin: '1234', expected: { amount: prep.preview.amount, quoteVersion: 1 } });
+    const out = await claims.billClaim({ quoteId: 'Q-0050', pct: 40, name: 'Ann', pin: '1234', expected: { amount: prep.preview.amount, quoteVersion: 1 } });
     assert.equal(out.status, 502);
   } finally {
     globalThis.fetch = realFetch;

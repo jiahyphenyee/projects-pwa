@@ -2,7 +2,7 @@
 //
 //   GET  /api/quotes/claim?quote=Q-0001&pct=70&vos=Q-0003,Q-0004  → what would be sent, and any blockers
 //   GET  /api/quotes/claim?quote=Q-0001&claim=CLM-…                → the same for a retry
-//   POST /api/quotes/claim { quoteId, pct, voIds } | { quoteId, claimId }, plus { pin, expected: { amount, quoteVersion } }
+//   POST /api/quotes/claim { quoteId, pct, voIds } | { quoteId, claimId }, plus { name, pin, expected: { amount, quoteVersion } }
 //
 // Writes to Xero only through lib/xero.js createInvoice(), which honours XERO_DRY_RUN.
 
@@ -34,6 +34,7 @@ export const POST = writeRoute(async req => {
       pct:      body.pct,
       voIds:    Array.isArray(body.voIds) ? body.voIds.map(String) : [],
       claimId:  String(body.claimId || ''),
+      name:     String(body.name || ''),
       pin:      String(body.pin || ''),
       expected: body.expected || {},
     });

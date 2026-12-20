@@ -62,15 +62,18 @@ const reads = async () => ({
     overview: await get(overviewRoute),
     money: await get(moneyRoute),
     dashboard: await get(dashboardRoute, 'http://test/?project=PRJ-001'),
-    signIn: await post(authRoute, { pin: '5678' }),
-    signInWrong: await post(authRoute, { pin: '9999' }),
+    signIn: await post(authRoute, { name: 'bob', pin: '5678' }),
+    signInWrong: await post(authRoute, { name: 'Bob', pin: '9999' }),
+    signInOthersPin: await post(authRoute, { name: 'Bob', pin: '1234' }),
+    signInNoName: await post(authRoute, { pin: '5678' }),
   },
 });
 
 const out = { before: await reads(), writes: {} };
 const w = out.writes;
-w.pinRight = await verifyPin('1234');
-w.pinWrong = await verifyPin('0000');
+w.pinRight = await verifyPin('Ann', '1234');
+w.pinWrong = await verifyPin('Ann', '0000');
+w.pinUnknownName = await verifyPin('Nobody', '1234');
 
 w.projectDuplicate = await createProject({ displayAddress: '1 test road #01-01', clientName: '' });
 w.projectUnknownClient = await createProject({ displayAddress: '3 Test Road', clientName: 'Nobody' });

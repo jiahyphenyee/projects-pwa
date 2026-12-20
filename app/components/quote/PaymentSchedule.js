@@ -18,6 +18,8 @@ import { scheduleAmounts, finalPaymentDue } from '@/lib/quoteMaths.mjs';
 import { voSettlementDescription } from '@/lib/stageInvoice.mjs';
 import { acceptDecimal } from '@/lib/quoteEditor.mjs';
 import { retryGroup } from '@/lib/stageSelection.mjs';
+import { PIN_FORMAT } from '@/lib/constants';
+import { getUser } from '@/lib/session';
 import { attemptInFlight } from '@/lib/clientAcceptance.mjs';
 import { formatAmount } from '@/app/components/TotalsCard';
 import { card, color, font, radius, space } from '@/lib/theme';
@@ -445,7 +447,7 @@ function AttachPdf({ quoteId, onAttached }) {
   async function go() {
     setBusy(true); setMsg('');
     try {
-      const res = await fetch('/api/quotes/pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quoteId, pin }) });
+      const res = await fetch('/api/quotes/pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quoteId, name: getUser()?.name, pin }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Could not attach the PDF');
       setMsg(d.attached ? `Attached to ${d.invoiceNumber}.` : d.skipped);
@@ -463,9 +465,9 @@ function AttachPdf({ quoteId, onAttached }) {
         <button type="button" className="qe-btn" onClick={() => setOpen(true)} style={{ ...field, width: 'auto', padding: '0 12px', cursor: 'pointer', fontWeight: 600 }}>Attach quote PDF</button>
       ) : (
         <>
-          <input type="password" inputMode="numeric" maxLength={4} value={pin} placeholder="PIN" aria-label="Your PIN"
-            onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} style={{ ...field, width: 80 }} />
-          <button type="button" disabled={busy || pin.length !== 4} onClick={go}
+          <input type="password" inputMode="numeric" maxLength={6} value={pin} placeholder="PIN" aria-label="Your PIN"
+            onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ ...field, width: 80 }} />
+          <button type="button" disabled={busy || !PIN_FORMAT.test(pin)} onClick={go}
             style={{ ...field, width: 'auto', padding: '0 12px', cursor: 'pointer', fontWeight: 600, background: color.primary, color: '#fff', borderColor: color.primary }}>
             {busy ? 'Attaching…' : 'Attach'}
           </button>
