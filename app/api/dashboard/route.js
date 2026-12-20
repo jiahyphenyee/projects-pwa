@@ -12,22 +12,16 @@
 // and the cached costs, through lib/projectFigures.mjs, so a cached copy still ages
 // correctly offline.
 
-import { getConfig, sharedReads } from '@/lib/sheets';
+import { sharedReads } from '@/lib/sheets';
+import { dashboardSettings } from '@/lib/reference';
 import { projectQuoteFigures } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
-import { DASHBOARD_SETTINGS, readSettings, invoicesForProject } from '@/lib/projectFigures.mjs';
+import { readSettings, invoicesForProject } from '@/lib/projectFigures.mjs';
 
 async function projectInvoices(projectCode) {
   const { docs, creditNotesRead, xeroFetchedAt, projects, links, billed } = await loadMatching();
   const { matched, ambiguous } = invoicesForProject(docs, projects, projectCode, { links, billed });
   return { docs: matched, ambiguous, creditNotesRead, xeroFetchedAt };
-}
-
-async function settings() {
-  const entries = await Promise.all(
-    Object.values(DASHBOARD_SETTINGS).map(async ({ key }) => [key, await getConfig(key)])
-  );
-  return readSettings(Object.fromEntries(entries));
 }
 
 const settled = (result, label) => {
@@ -44,7 +38,7 @@ export const GET = sharedReads(async (req) => {
   const [quote, invoices, config] = await Promise.allSettled([
     projectQuoteFigures(projectCode),
     projectInvoices(projectCode),
-    settings(),
+    dashboardSettings(),
   ]);
 
   return Response.json({

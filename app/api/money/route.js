@@ -13,19 +13,13 @@
 // `settings`, through lib/money.mjs, so a cached copy still ages correctly. Xero failing
 // never fails the screen: expenses still come back, with `xero.error`.
 
-import { getConfig, sharedReads } from '@/lib/sheets';
+import { sharedReads } from '@/lib/sheets';
+import { dashboardSettings } from '@/lib/reference';
 import { listCosts } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
 import { loadMatching, projectAddresses } from '@/lib/invoiceMatching';
-import { DASHBOARD_SETTINGS, readSettings, assignDocuments } from '@/lib/projectFigures.mjs';
+import { readSettings, assignDocuments } from '@/lib/projectFigures.mjs';
 import { expenseRows, invoiceRows } from '@/lib/money.mjs';
-
-async function settings() {
-  const entries = await Promise.all(
-    Object.values(DASHBOARD_SETTINGS).map(async ({ key }) => [key, await getConfig(key)])
-  );
-  return readSettings(Object.fromEntries(entries));
-}
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
 export const GET = sharedReads(async () => {
@@ -34,7 +28,7 @@ export const GET = sharedReads(async () => {
       projectAddresses(),
       listCosts(),
       listReceiptedExpenses(),
-      settings().catch(() => readSettings()),
+      dashboardSettings().catch(() => readSettings()),
       loadMatching().then(m => ({ ok: true, ...m })).catch(err => {
         console.error('Money Xero error:', err.message);
         return { ok: false, error: 'Could not load Xero invoices' };

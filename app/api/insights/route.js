@@ -12,41 +12,19 @@
 // figures match its Summary and the Overview. Xero failing never fails the screen: the
 // figures that need it come back null, with `xero.error` saying why.
 
-import { readTab, getConfig, sharedReads } from '@/lib/sheets';
-import { projectsTab, PROJECT_COL } from '@/lib/projects';
+import { sharedReads } from '@/lib/sheets';
+import { listProjects } from '@/lib/projects';
+import { dashboardSettings } from '@/lib/reference';
 import { listCosts } from '@/lib/costs';
 import { listReceiptedExpenses } from '@/lib/expenses';
 import { allProjectQuoteFigures, listAllQuotes, billedInvoiceIndex } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { todaySingapore } from '@/lib/dates';
-import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
+import { readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
 import {
   marginByService, marginByPropertyType, moneyOwedByAge, quoteWinRate, workAhead, variationOrders,
 } from '@/lib/insights.mjs';
-
-const PROJECT_ID = /^(PRJ-|GEN-)/;
-const COL = PROJECT_COL;
-
-async function readProjects() {
-  const tab  = await projectsTab();
-  const rows = await readTab(tab, 'A:M', PROJECT_ID);
-  return rows.map(({ row }) => ({
-    code:         row[COL.code]         || '',
-    address:      row[COL.address]      || '',
-    clientName:   row[COL.clientName]   || '',
-    status:       row[COL.status]       || '',
-    closedDate:   row[COL.closedDate]   || '',
-    propertyType: row[COL.propertyType] || '',
-  }));
-}
-
-async function settings() {
-  const entries = await Promise.all(
-    Object.values(DASHBOARD_SETTINGS).map(async ({ key }) => [key, await getConfig(key)])
-  );
-  return readSettings(Object.fromEntries(entries));
-}
 
 /** Map project code → its matched Xero documents, as on the Overview: ambiguous ones nowhere. */
 function docsByProject({ docs, projects, links, billed }) {
@@ -69,7 +47,7 @@ export const GET = sharedReads(async () => {
     // billedInvoiceIndex() is a Sheets record (the same reads loadMatching() makes, shared), read
     // on its own so "billed before the acceptance rule" does not depend on Xero being up
     const [projects, costs, receipted, quotes, allQuotes, billed, config, matching] = await Promise.all([
-      readProjects(),
+      listProjects(),
       listCosts(),
       listReceiptedExpenses(),
       allProjectQuoteFigures().catch(err => {
@@ -84,7 +62,7 @@ export const GET = sharedReads(async () => {
         console.error('Insights billed index error:', err.message);
         return [];
       }),
-      settings().catch(() => readSettings()),
+      dashboardSettings().catch(() => readSettings()),
       loadMatching().then(m => ({ ok: true, ...m })).catch(err => {
         console.error('Insights Xero error:', err.message);
         return { ok: false, error: 'Could not load Xero invoices' };
