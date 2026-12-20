@@ -1,13 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  round2, lineAmount, subtotal, sectionSubtotals, discountAmount, contractSum,
+  round2, round4, lineAmount, subtotal, sectionSubtotals, discountAmount, contractSum,
   quoteTotals, stageAmount, scheduleAmounts, sumAmounts,
   voTotal, vosToSettle, adjustedContractSum, finalPaymentDue,
 } from '../lib/quoteMaths.mjs';
 
 const item = (qty, unitPrice, id) => ({ id, kind: 'item', qty, unitPrice });
 const title = id => ({ id, kind: 'title' });
+
+test('round4 keeps 4 decimals, as the database does for quantities and percentages', () => {
+  assert.equal(round4(2.123456), 2.1235);
+  assert.equal(round4(-0.00005), -0.0001);
+  assert.equal(round4(20), 20);
+});
 
 test('round2 rounds half away from zero and survives float noise', () => {
   assert.equal(round2(1.005), 1.01);

@@ -45,7 +45,8 @@ const reads = async () => ({
   expense: await findReceiptedExpense('EXP-201'),
   invoicing: Object.fromEntries(await readInvoicingMap()),
   links: await readXeroLinks(),
-  history: await listPriceHistory(),
+  // Without ids: the database's sequence skips a number on each row a save updates in place
+  history: (await listPriceHistory()).map(({ id, ...row }) => row),
   quotes: await listQuotes('PRJ-001'),
   quote: await loadQuote('Q-0001'),
   vo: await loadQuote('Q-0002'),
@@ -103,10 +104,11 @@ w.save = await saveQuote({
   lines: [
     { id: 'Q-0001-L1', kind: 'item', description: 'wall', service: 'PLMB', qty: 1, unit: 'lot', unitPrice: 600 },
     { kind: 'item', description: 'floor', service: 'PLMB', qty: 91.5, unit: 'sqft', unitPrice: 6.55 },
+    { kind: 'item', description: 'skirting', service: 'PLMB', qty: 2.123456, unit: 'ft run', unitPrice: 3 },
   ],
   stages: [
     { id: 'ST-0001', name: 'Deposit', sharePct: 50 },
-    { name: 'Halfway', sharePct: 20 },
+    { name: 'Halfway', sharePct: 20.123456 },
     { id: 'ST-0002', name: 'Final payment (balance)', isFinal: true },
   ],
 });

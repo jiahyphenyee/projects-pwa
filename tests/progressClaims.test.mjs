@@ -21,6 +21,8 @@ test('stage invoices count as already billed; the final stage and cancelled clai
 
 test('a claim must move forward and cannot go below what is billed', () => {
   assert.match(claimFigures({ contractSum: 1000, pct: 40, previousPct: 40 }).problems[0], /more than that/);
+  // To 4 decimals, as the database keeps it, so both sources hold the % the invoice was made from
+  assert.equal(claimFigures({ contractSum: 1000, pct: 33.333333 }).pct, 33.3333);
   assert.match(claimFigures({ contractSum: 1000, pct: 101 }).problems[0], /at most 100/);
   assert.match(claimFigures({ contractSum: 1000, pct: 30, billedBefore: 500 }).problems[0], /already billed/);
   assert.match(claimFigures({ contractSum: 1000, pct: 50, billedBefore: 500 }).problems[0], /\$0\.00 or less/);
