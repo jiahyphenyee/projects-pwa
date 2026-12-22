@@ -21,6 +21,8 @@ import { loadMatching } from '@/lib/invoiceMatching';
 import { todaySingapore } from '@/lib/dates';
 import { DASHBOARD_SETTINGS, readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
+import { PERMISSIONS } from '@/lib/roles.mjs';
 
 const PROJECT_ID = /^(PRJ-|GEN-)/;
 const COL = PROJECT_COL;
@@ -62,7 +64,7 @@ function docsByProject({ docs, projects, links, billed }) {
 }
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     const [projects, costs, receipted, quotes, config, matching] = await Promise.all([
       readProjects(),
@@ -93,4 +95,4 @@ export const GET = sharedReads(async () => {
     console.error('Overview read error:', err.message);
     return Response.json({ error: 'Could not load the overview' }, { status: 500 });
   }
-});
+}), PERMISSIONS.SUMMARY);

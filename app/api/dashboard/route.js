@@ -16,6 +16,7 @@ import { getConfig, sharedReads } from '@/lib/sheets';
 import { projectQuoteFigures } from '@/lib/quotes';
 import { loadMatching } from '@/lib/invoiceMatching';
 import { DASHBOARD_SETTINGS, readSettings, invoicesForProject } from '@/lib/projectFigures.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
 
 async function projectInvoices(projectCode) {
   const { docs, creditNotesRead, xeroFetchedAt, projects, links, billed } = await loadMatching();
@@ -37,7 +38,7 @@ const settled = (result, label) => {
 };
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async (req) => {
+export const GET = signedIn(sharedReads(async (req) => {
   const projectCode = new URL(req.url).searchParams.get('project') || '';
   if (!projectCode) return Response.json({ error: 'project is required' }, { status: 400 });
 
@@ -54,4 +55,4 @@ export const GET = sharedReads(async (req) => {
     settings: config.status === 'fulfilled' ? config.value : readSettings(),
     fetchedAt: Date.now(),
   });
-});
+}));

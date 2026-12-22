@@ -104,6 +104,8 @@ T&Cs and entity details will need new `System config` keys or a small config tab
 
 ## 6. Sign-in and roles
 
+> As found before billing was built. Today: APP_CONTEXT.md, **Roles**.
+
 PIN login: `POST /api/auth` matches a 4-digit PIN against `PWA_USER_n = name|PIN|role`
 rows in `System config` and returns `{ name, role }`. The client stores that in
 `localStorage` for 7 days (`lib/session.js`); `AppShell` redirects to `/` if absent.

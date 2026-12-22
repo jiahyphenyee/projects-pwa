@@ -66,6 +66,7 @@ version and date and open a fresh one above.
 - The unused `Invoices`, `Payments`, `Payment allocations` and `Reports` tabs and their config keys, replaced by the quote tabs. Nothing read them.
 
 [Changed]
+- Sign-in is kept by the server too, for the same 7 days: everyone signs in once more after this update, and after 10 PIN tries from one place it asks to wait 15 minutes.
 - Past jobs are invoiced on the day the client accepted: a quote or VO accepted before the current month gets that Xero invoice date (due date still counts from today); current jobs and progress claims are dated the billing day.
 - Quote lines take the quote's Trade instead of always General; a General line's service is set from its wording ("from the wording", never over a hand pick); a quote with no Trade whose lines mostly read as one trade offers a one-click "set the trade".
 - "Quoted before" suggestions follow the line's service: a Painting line is offered painting lines, never electrical ones (General lines are read by their wording), and repeated past prices are folded into "×N".

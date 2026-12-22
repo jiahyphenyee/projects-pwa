@@ -6,8 +6,9 @@
 
 import { buildQuotePdf } from '@/lib/quoteDocument';
 import { attachQuotePdfWithPin } from '@/lib/billing';
+import { signedIn } from '@/lib/signIn.mjs';
 
-export async function POST(req) {
+export const POST = signedIn(async req => {
   try {
     const body = await req.json();
     const result = await attachQuotePdfWithPin({ quoteId: String(body.quoteId || ''), pin: String(body.pin || '') });
@@ -20,9 +21,9 @@ export async function POST(req) {
     console.error('Attach PDF error:', err.message);
     return Response.json({ error: `Could not attach the PDF: ${err.message}` }, { status: 500 });
   }
-}
+});
 
-export async function GET(req) {
+export const GET = signedIn(async req => {
   try {
     const quoteId = new URL(req.url).searchParams.get('quote');
     if (!quoteId) return Response.json({ error: 'quote is required' }, { status: 400 });
@@ -39,4 +40,4 @@ export async function GET(req) {
     console.error('Quote PDF error:', err.message);
     return Response.json({ error: `Could not make the PDF: ${err.message}` }, { status: 500 });
   }
-}
+});

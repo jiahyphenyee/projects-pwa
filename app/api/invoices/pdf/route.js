@@ -4,10 +4,11 @@
 // organisation's sales list are served.
 
 import { invoicePdf } from '@/lib/projectInvoices';
+import { signedIn } from '@/lib/signIn.mjs';
 
 const XERO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function GET(req) {
+export const GET = signedIn(async req => {
   const id = new URL(req.url).searchParams.get('id') || '';
   if (!XERO_ID.test(id)) return Response.json({ error: 'A valid invoice id is required' }, { status: 400 });
   try {
@@ -24,4 +25,4 @@ export async function GET(req) {
     console.error('Invoice PDF error:', err.message);
     return Response.json({ error: `Could not get the PDF from Xero: ${err.message}` }, { status: 502 });
   }
-}
+});

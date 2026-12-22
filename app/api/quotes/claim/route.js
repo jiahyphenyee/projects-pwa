@@ -7,10 +7,11 @@
 // Writes to Xero only through lib/xero.js createInvoice(), which honours XERO_DRY_RUN.
 
 import { prepareClaim, billClaim } from '@/lib/claimBilling';
+import { signedIn } from '@/lib/signIn.mjs';
 
 const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 
-export async function GET(req) {
+export const GET = signedIn(async req => {
   try {
     const sp = new URL(req.url).searchParams;
     const quoteId = sp.get('quote');
@@ -23,9 +24,9 @@ export async function GET(req) {
     console.error('Claim preview error:', err.message);
     return Response.json({ error: `Could not prepare the claim: ${err.message}` }, { status: 500 });
   }
-}
+});
 
-export async function POST(req) {
+export const POST = signedIn(async req => {
   try {
     const body = await req.json();
     const result = await billClaim({
@@ -45,4 +46,4 @@ export async function POST(req) {
     console.error('Claim error:', err.message);
     return Response.json({ error: `The claim failed: ${err.message}. Nothing was marked billed.` }, { status: 500 });
   }
-}
+});

@@ -3,7 +3,7 @@
 // Next's module handling that plain Node cannot resolve:
 //
 //   PORT=3100 npm run dev
-//   node scripts/sample-quote.mjs http://localhost:3100 PRJ-042
+//   PIN=<your PIN> node scripts/sample-quote.mjs http://localhost:3100 PRJ-042
 //
 // The quote it writes is REAL and stays on that project (there is no delete yet), so point
 // it at a test project. If the project has no property type, one is set as part of the
@@ -39,12 +39,14 @@ const sample = {
   ],
 };
 
+let cookie = '';
 async function call(method, path, body) {
   const res = await fetch(base + path, {
-    method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+    method, headers: { 'Content-Type': 'application/json', cookie }, body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${data.error || JSON.stringify(data)}`);
+  cookie = res.headers.get('set-cookie')?.split(';')[0] || cookie;
   return data;
 }
 
@@ -61,6 +63,7 @@ function show(label, { quote, lines, schedule }) {
 
 // First save creates it; second save with the loaded lines (now carrying IDs) and one
 // price changed must keep the IDs, bump the version and leave one set of history rows.
+await call('POST', '/api/auth', { pin: process.env.PIN });
 const first = await call('POST', '/api/quotes', sample);
 show('first save', first);
 

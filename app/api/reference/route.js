@@ -1,6 +1,7 @@
 // Dropdown sources, fetched in one call: client contacts and active categories.
 
 import { getTab, readTab, sharedReads } from '@/lib/sheets';
+import { signedIn } from '@/lib/signIn.mjs';
 
 // Contacts tab: A contact_id, B company_name, C contact_person, F contact_types
 const CONTACT_ID = /^CON-/;
@@ -8,7 +9,7 @@ const CONTACT_ID = /^CON-/;
 const CATEGORY_CODE = /^[A-Z]{3,6}$/;
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     const [contactsTab, categoriesTab] = await Promise.all([
       getTab('CONTACTS'),
@@ -43,4 +44,4 @@ export const GET = sharedReads(async () => {
     console.error('Reference read error:', err.message);
     return Response.json({ error: 'Could not load dropdowns' }, { status: 500 });
   }
-});
+}));

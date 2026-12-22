@@ -9,7 +9,7 @@ gitignored and never leaves this machine.
 | Key | Notes |
 |---|---|
 | `GOOGLE_CLIENT_EMAIL` | Service account address, ends `.iam.gserviceaccount.com` |
-| `GOOGLE_PRIVATE_KEY` | Full PEM **including** the BEGIN/END lines |
+| `GOOGLE_PRIVATE_KEY` | Full PEM **including** the BEGIN/END lines. The sign-in cookie is signed with it too, so a new key signs everyone out |
 | `GOOGLE_SHEET_ID` | The workbook id from its URL |
 
 **The private key is the one that usually breaks**, because the two environments parse

@@ -3,8 +3,9 @@
 //     → { ok, quote } — writes Quotes AA:AC only. Nothing is written to Xero.
 
 import { setClientStatus } from '@/lib/quotes';
+import { signedIn } from '@/lib/signIn.mjs';
 
-export async function POST(req) {
+export const POST = signedIn(async req => {
   try {
     const body = await req.json();
     const result = await setClientStatus({
@@ -21,4 +22,4 @@ export async function POST(req) {
     console.error('Client status error:', err.message);
     return Response.json({ error: 'Could not save the client status' }, { status: 500 });
   }
-}
+});

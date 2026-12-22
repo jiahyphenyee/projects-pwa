@@ -32,6 +32,10 @@ export default function AppShell({ title, subtitle, onBack, actions, layout = 'w
     setUser(u);
     setDays(daysRemaining());
     setReady(true);
+    // The server has the last word on who is signed in. Offline, saved data still shows.
+    fetch('/api/auth').then(res => {
+      if (res.status === 401) { clearUser(); router.replace('/'); }
+    }, () => {});
   }, [router]);
 
   // Close the menu on an outside tap or Escape
@@ -50,6 +54,7 @@ export default function AppShell({ title, subtitle, onBack, actions, layout = 'w
   }, [menuOpen]);
 
   function handleLogout() {
+    fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
     clearUser();
     router.replace('/');
   }

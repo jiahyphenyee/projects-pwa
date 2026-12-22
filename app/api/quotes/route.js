@@ -13,9 +13,10 @@
 import { sharedReads } from '@/lib/sheets';
 import { loadQuote, listQuotes, saveQuote, loadQuoteScreen, billingSummary } from '@/lib/quotes';
 import { pdfSetupGaps } from '@/lib/quoteDocument';
+import { signedIn } from '@/lib/signIn.mjs';
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async (req) => {
+export const GET = signedIn(sharedReads(async (req) => {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
@@ -53,9 +54,9 @@ export const GET = sharedReads(async (req) => {
     console.error('Quote read error:', err.message);
     return Response.json({ error: 'Could not load the quote' }, { status: 500 });
   }
-});
+}));
 
-export async function POST(req) {
+export const POST = signedIn(async req => {
   try {
     const body = await req.json();
     const result = await saveQuote(body);
@@ -69,4 +70,4 @@ export async function POST(req) {
     console.error('Quote save error:', err.message);
     return Response.json({ error: 'Could not save the quote' }, { status: 500 });
   }
-}
+});
