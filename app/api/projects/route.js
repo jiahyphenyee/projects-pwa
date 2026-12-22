@@ -4,9 +4,10 @@
 import { sharedReads } from '@/lib/sheets';
 import { listProjects, createProject, updateProjectLockCode } from '@/lib/projects';
 import { writeRoute } from '@/lib/maintenance.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     // Creation order (rows are appended), so the tail is newest
     return Response.json({ projects: await listProjects(), fetchedAt: Date.now() });
@@ -15,9 +16,9 @@ export const GET = sharedReads(async () => {
     console.error('Projects read error:', err.message);
     return Response.json({ error: 'Could not load projects' }, { status: 500 });
   }
-});
+}));
 
-export const POST = writeRoute(async req => {
+export const POST = signedIn(writeRoute(async req => {
   try {
     const body   = await req.json();
     const result = await createProject({
@@ -38,12 +39,12 @@ export const POST = writeRoute(async req => {
     console.error('Project create error:', err.message);
     return Response.json({ error: 'Could not create the project' }, { status: 500 });
   }
-});
+}));
 
 // Only the lock code is editable from the app. The address and client are joined
 // against by other tabs, and the status is driven from the workbook, so neither
 // belongs behind a phone-sized form.
-export const PATCH = writeRoute(async req => {
+export const PATCH = signedIn(writeRoute(async req => {
   try {
     const body   = await req.json();
     const result = await updateProjectLockCode({ code: body.code, lockCode: body.lockCode });
@@ -58,4 +59,4 @@ export const PATCH = writeRoute(async req => {
     console.error('Project update error:', err.message);
     return Response.json({ error: 'Could not save the lock code' }, { status: 500 });
   }
-});
+}));

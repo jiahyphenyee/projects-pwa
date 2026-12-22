@@ -4,6 +4,7 @@ Every pull request William (or Claude on his behalf) opens, newest first. Jia Ye
 
 | Date | Branch | What | Status |
 |---|---|---|---|
+| 2026-12-22 | william/signed-sessions | [data] Sign-in kept by the server as well as the phone; everyone signs in once more after it goes live | Ready for review |
 | 2026-12-05 | william/backdate-past-jobs | Past jobs invoiced on the client-accepted date (before this month); due from today | Merged |
 | 2026-12-05 | william/line-service-from-wording | Lines default to the quote's Trade; General lines get their service from wording; one-click "set the trade" | Merged |
 | 2026-12-05 | william/suggest-by-service | "Quoted before" suggestions follow the line's service; repeated past prices folded | Merged |

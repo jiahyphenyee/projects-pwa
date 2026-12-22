@@ -4,8 +4,9 @@
 
 import { setClientStatus } from '@/lib/quotes';
 import { writeRoute } from '@/lib/maintenance.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
 
-export const POST = writeRoute(async req => {
+export const POST = signedIn(writeRoute(async req => {
   try {
     const body = await req.json();
     const result = await setClientStatus({
@@ -22,4 +23,4 @@ export const POST = writeRoute(async req => {
     console.error('Client status error:', err.message);
     return Response.json({ error: 'Could not save the client status' }, { status: 500 });
   }
-});
+}));

@@ -20,6 +20,7 @@ import { loadMatching } from '@/lib/invoiceMatching';
 import { setXeroLink } from '@/lib/xeroLinks';
 import { invoicesForProject, assignDocuments, isDraft } from '@/lib/projectFigures.mjs';
 import { writeRoute } from '@/lib/maintenance.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
 
 const brief = d => ({
   id: d.id, kind: d.kind, number: d.number, reference: d.reference, contact: d.contact,
@@ -30,7 +31,7 @@ const brief = d => ({
 });
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async (req) => {
+export const GET = signedIn(sharedReads(async (req) => {
   const projectCode = new URL(req.url).searchParams.get('project') || '';
   if (!projectCode) return Response.json({ error: 'project is required' }, { status: 400 });
   try {
@@ -56,9 +57,9 @@ export const GET = sharedReads(async (req) => {
     console.error('Invoices read error:', err.message);
     return Response.json({ error: 'Could not load Xero invoices' }, { status: 502 });
   }
-});
+}));
 
-export const POST = writeRoute(async req => {
+export const POST = signedIn(writeRoute(async req => {
   try {
     const body = await req.json();
     const result = await setXeroLink({
@@ -76,4 +77,4 @@ export const POST = writeRoute(async req => {
     console.error('Invoice link error:', err.message);
     return Response.json({ error: 'Could not save the link' }, { status: 500 });
   }
-});
+}));

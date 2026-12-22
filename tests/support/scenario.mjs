@@ -25,13 +25,16 @@ import * as overviewRoute from '@/app/api/overview/route';
 import * as moneyRoute from '@/app/api/money/route';
 import * as dashboardRoute from '@/app/api/dashboard/route';
 import * as authRoute from '@/app/api/auth/route';
+import { signInCookie } from '@/lib/signIn.mjs';
 
 // No Xero here: every screen must still answer, with its Xero part marked as failed
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
 
-const get = async (route, url = 'http://test/') => (await route.GET(new Request(url))).json();
+process.env.GOOGLE_PRIVATE_KEY ??= 'a test key';
+const headers = { cookie: signInCookie({ name: 'Ann', role: 'admin' }) };
+const get = async (route, url = 'http://test/') => (await route.GET(new Request(url, { headers }))).json();
 const post = async (route, body) => {
-  const res = await route.POST(new Request('http://test/', { method: 'POST', body: JSON.stringify(body) }));
+  const res = await route.POST(new Request('http://test/', { method: 'POST', headers, body: JSON.stringify(body) }));
   return { status: res.status, body: await res.json() };
 };
 

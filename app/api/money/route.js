@@ -20,9 +20,11 @@ import { listReceiptedExpenses } from '@/lib/expenses';
 import { loadMatching, projectAddresses } from '@/lib/invoiceMatching';
 import { readSettings, assignDocuments } from '@/lib/projectFigures.mjs';
 import { expenseRows, invoiceRows } from '@/lib/money.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
+import { PERMISSIONS } from '@/lib/roles.mjs';
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     const [projects, costs, receipted, config, matching] = await Promise.all([
       projectAddresses(),
@@ -53,4 +55,4 @@ export const GET = sharedReads(async () => {
     console.error('Money read error:', err.message);
     return Response.json({ error: 'Could not load expenses and invoices' }, { status: 500 });
   }
-});
+}), PERMISSIONS.SUMMARY);

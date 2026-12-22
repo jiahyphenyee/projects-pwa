@@ -28,8 +28,8 @@ test('every write route in app/api is wrapped, and no GET is', async () => {
     // Sign-in is the one POST left open: its only write is a wrong PIN's count (the lockout)
     if (file.endsWith('/auth/route.js')) continue;
     assert.doesNotMatch(src, /export (async )?function (POST|PUT|PATCH|DELETE)\b/, `${file}: a write route not wrapped in writeRoute()`);
-    for (const m of src.matchAll(/export const (POST|PUT|PATCH|DELETE) = (\w+)\(/g)) assert.equal(m[2], 'writeRoute', `${file} ${m[1]}`);
-    assert.doesNotMatch(src, /export const GET = writeRoute/, file);
+    for (const m of src.matchAll(/export const (POST|PUT|PATCH|DELETE) = signedIn\((\w+)/g)) assert.equal(m[2], 'writeRoute', `${file} ${m[1]}`);
+    assert.doesNotMatch(src, /export const GET = .*writeRoute/, file);
   }
 });
 

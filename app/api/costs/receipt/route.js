@@ -3,10 +3,11 @@
 //   GET /api/costs/receipt?expense=EXP-0123&file=<id>      → the file itself, shown inline
 
 import { listReceiptFiles, receiptFile } from '@/lib/receipts';
+import { signedIn } from '@/lib/signIn.mjs';
 
 const SAFE_INLINE = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'application/pdf'];
 
-export async function GET(req) {
+export const GET = signedIn(async req => {
   const sp = new URL(req.url).searchParams;
   const expense = String(sp.get('expense') || '').trim();
   const fileId = sp.get('file');
@@ -36,4 +37,4 @@ export async function GET(req) {
     console.error('Receipt error:', err.message);
     return Response.json({ error: 'Could not get the receipt from Xero. Try again in a minute.' }, { status: 502 });
   }
-}
+});

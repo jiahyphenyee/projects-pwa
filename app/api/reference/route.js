@@ -2,9 +2,10 @@
 
 import { sharedReads } from '@/lib/sheets';
 import { listContacts, listCategories } from '@/lib/reference';
+import { signedIn } from '@/lib/signIn.mjs';
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     const [contacts, all] = await Promise.all([listContacts(), listCategories()]);
 
@@ -23,4 +24,4 @@ export const GET = sharedReads(async () => {
     console.error('Reference read error:', err.message);
     return Response.json({ error: 'Could not load dropdowns' }, { status: 500 });
   }
-});
+}));

@@ -25,6 +25,8 @@ import { overviewRows } from '@/lib/overview.mjs';
 import {
   marginByService, marginByPropertyType, moneyOwedByAge, quoteWinRate, workAhead, variationOrders,
 } from '@/lib/insights.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
+import { PERMISSIONS } from '@/lib/roles.mjs';
 
 /** Map project code → its matched Xero documents, as on the Overview: ambiguous ones nowhere. */
 function docsByProject({ docs, projects, links, billed }) {
@@ -41,7 +43,7 @@ function docsByProject({ docs, projects, links, billed }) {
 }
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     // listAllQuotes() is the same Quotes read as allProjectQuoteFigures(), shared by sharedReads()
     // billedInvoiceIndex() is a Sheets record (the same reads loadMatching() makes, shared), read
@@ -89,4 +91,4 @@ export const GET = sharedReads(async () => {
     console.error('Insights read error:', err.message);
     return Response.json({ error: 'Could not load the insights' }, { status: 500 });
   }
-});
+}), PERMISSIONS.SUMMARY);

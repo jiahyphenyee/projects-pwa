@@ -11,8 +11,9 @@
 
 import { prepareStageBill, billStage, prepareVoBill, billVo } from '@/lib/billing';
 import { writeRoute } from '@/lib/maintenance.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
 
-export async function GET(req) {
+export const GET = signedIn(async req => {
   try {
     const { searchParams } = new URL(req.url);
     const quoteId = searchParams.get('quote');
@@ -25,9 +26,9 @@ export async function GET(req) {
     console.error('Bill preview error:', err.message);
     return Response.json({ error: `Could not prepare the invoice: ${err.message}` }, { status: 500 });
   }
-}
+});
 
-export const POST = writeRoute(async req => {
+export const POST = signedIn(writeRoute(async req => {
   try {
     const body = await req.json();
     const args = {
@@ -48,4 +49,4 @@ export const POST = writeRoute(async req => {
     console.error('Bill error:', err.message);
     return Response.json({ error: `Billing failed: ${err.message}. The stage was not marked billed.` }, { status: 500 });
   }
-});
+}));

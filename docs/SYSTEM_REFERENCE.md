@@ -549,7 +549,7 @@ write `xero_bill_id` back.
 ## 10. Projects PWA — screens and API
 
 Next.js 16, App Router, inline styles from `lib/theme.js`. PIN auth against the same
-`PWA_USER_*` rows; `localStorage` session with a 7-day expiry.
+`PWA_USER_*` rows; a signed cookie checked by every API route, with a 7-day expiry.
 
 ```
 app/
@@ -642,12 +642,9 @@ projects are `active`.*
 
 ## 14. Role and access matrix
 
-Both current PWA users are `admin`. Neither app enforces role gating today; the Projects
-PWA carries `role` on the session so gating can be added without touching auth.
-
-> ⚠️ **Both apps' API routes are unauthenticated.** The PIN gate is client-side only —
-> anyone with the deployed URL can call the API directly. Acceptable for internal tools on
-> unguessable URLs; revisit before either app exposes payroll or P&L.
+The Projects PWA's screens gate by role (`lib/roles.mjs`). Its API routes answer only a
+signed-in user (`lib/signIn.mjs`), and the Overview, Insights and Money ones only a role
+with `SUMMARY`.
 
 ---
 
@@ -705,7 +702,6 @@ Every rule here was found by hitting it.
 | Apps Script `onEdit` ignores API writes | IDs must be app-generated | Both apps do this |
 | Deleting a `PC-` cost frees its ID for reuse | Only matters if quoted externally | Accepted |
 | Deleted costs leave no audit trail | Hard delete was chosen over soft void | One function + one column to change |
-| API routes unauthenticated | See §14 | Revisit before payroll data |
 | Row selection for `Project costs` is not atomic | Two simultaneous writers could collide | Readback verification returns 409 |
 | No offline writes | Costs need a connection | Reads work offline |
 | ~5,000 rows | Formula recalculation degrades | Migrate to a database |

@@ -5,10 +5,11 @@
 import { listXeroQuotes, xeroQuotePdf } from '@/lib/xeroQuotes';
 import { projectAddresses } from '@/lib/invoiceMatching';
 import { invoicesForProject } from '@/lib/projectFigures.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
 
 const XERO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function GET(req) {
+export const GET = signedIn(async req => {
   const params = new URL(req.url).searchParams;
   const pdfId = params.get('pdf');
   try {
@@ -36,4 +37,4 @@ export async function GET(req) {
     console.error('Xero quotes error:', err.message);
     return Response.json({ error: `Could not read quotes from Xero: ${err.message}` }, { status: 502 });
   }
-}
+});

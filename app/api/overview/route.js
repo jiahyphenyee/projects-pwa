@@ -22,6 +22,8 @@ import { loadMatching } from '@/lib/invoiceMatching';
 import { todaySingapore } from '@/lib/dates';
 import { readSettings, assignDocuments, labelStages } from '@/lib/projectFigures.mjs';
 import { overviewRows } from '@/lib/overview.mjs';
+import { signedIn } from '@/lib/signIn.mjs';
+import { PERMISSIONS } from '@/lib/roles.mjs';
 
 /** Map project code → its matched Xero documents, assigning every document once. */
 function docsByProject({ docs, projects, links, billed }) {
@@ -39,7 +41,7 @@ function docsByProject({ docs, projects, links, billed }) {
 }
 
 // Page-load read: identical Sheets reads are shared with other page loads (lib/readCache.mjs)
-export const GET = sharedReads(async () => {
+export const GET = signedIn(sharedReads(async () => {
   try {
     const [projects, costs, receipted, quotes, config, matching] = await Promise.all([
       listProjects(),
@@ -70,4 +72,4 @@ export const GET = sharedReads(async () => {
     console.error('Overview read error:', err.message);
     return Response.json({ error: 'Could not load the overview' }, { status: 500 });
   }
-});
+}), PERMISSIONS.SUMMARY);
