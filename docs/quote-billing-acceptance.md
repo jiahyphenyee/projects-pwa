@@ -59,4 +59,3 @@ using the test project `PRJ-208` and the test contact "TEST – Heng Fa internal
 4. One live run on the test project: bill a VO and a first stage, check both in Xero (lines, the PDF attachment), void both, reset the rows.
 5. ~~Merge and deploy `expense-pwa` `categories-xero-option`.~~ Done 2026-10-14; check one Aircon expense bill is tagged "Aircon" in Xero.
 6. Merge `quote-billing/integration` into `main` and deploy with `XERO_DRY_RUN=true`; switch it to `false` in Vercel when William is ready.
-7. Separately: the installed Next.js 16.3.0 has a critical security advisory; upgrade it on its own branch.

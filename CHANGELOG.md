@@ -92,6 +92,7 @@ version and date and open a fresh one above.
 - PDF files are named `HFCQuote_v<n>_<address>.pdf` and `HFCVO<n>_<address>.pdf` (prefix from `QUOTE_FILE_PREFIX`).
 - The quote PDF says "This quotation is valid for N days." above the T&Cs instead of printing a "Valid until" date.
 - Only `admin`, `boss_man` and `office` PINs can sign in; any other role is refused at login, and billing re-checks the PIN's role on the server.
+- Next.js 16.5.3 (from 16.3.0).
 
 [Fixed]
 - Paste from Excel no longer picks a set of prices on its own when the paste holds several (Yeasin's, final, list rate — Sheets copies hidden columns too): it asks which, with an example line, and remembers the choice; a "TBC" price with a billed amount beside it takes that amount.
