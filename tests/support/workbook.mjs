@@ -109,7 +109,7 @@ export function workbook() {
 /** HFC Bot Records, as little as the copy needs. */
 export function botRecords() {
   return {
-    'Worker rates': [['name', 'fixed_monthly_salary', 'monthly_levy', 'monthly_dorm', '', 'setting', 'value', 'note', 'rate_change_name', 'effective_from', 'fixed_monthly_salary', 'monthly_levy', 'monthly_dorm', 'note', '', 'sunday_name', 'sunday_basis', 'sunday_amount', 'note']],
+    'Worker rates': [['name', 'fixed_monthly_salary', 'monthly_levy', 'monthly_dorm', '', 'setting', 'value', 'note', 'rate_change_name', 'effective_from', 'fixed_monthly_salary', 'monthly_levy', 'monthly_dorm', 'note', '', 'sunday_name', 'sunday_basis', 'sunday_amount', 'note', '', 'ot_name', 'normal_start', 'normal_end', 'ot_rate', 'ph_rule', 'effective_from', 'note']],
     'Your actions': [['action_id', 'created_at', 'source', 'kind', 'subject', 'question', 'why', 'options', 'answer', 'answered_by', 'answered_at', 'status', 'result_note', 'link', 'topic']],
   };
 }
