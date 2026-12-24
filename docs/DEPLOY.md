@@ -67,6 +67,8 @@ framework preset — no overrides required.
 3. Install to the home screen, then turn off Wi-Fi and reopen a project you have viewed —
    confirms the service worker registered. It only registers in production, so this is the
    first real chance to test it.
+4. On an iPhone, open a receipt and an invoice PDF from the installed app. They open in a
+   window of their own, which has to carry the sign-in cookie.
 
 ## Still outstanding
 
